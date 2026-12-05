@@ -45,8 +45,9 @@ flowchart TD
 | `tofi-rs` | `libtofi-rs`, `tofi-rs-gui-ui`, `tofi-rs-wayland` | `wayland-client`, `xkbcommon` | `clap`, `toml`, `tracing-subscriber` |
 <!-- crates:end -->
 
-- **Depends on**: the workspace crates a crate may use; **Tests also use**: those its tests
-  may add (`[dev-dependencies]`). Anything else is an error.
+- **Depends on**: the workspace crates a crate may use; **Tests also use**: the workspace
+  crates and restricted libraries its tests may add (`[dev-dependencies]`: a live test
+  driving a compositor or a bus). Anything else is an error.
 - **Restricted dependencies** are the libraries that decide a terminal, a toolkit, a
   display protocol, a command line, a file format or a backend. Each may appear only in the
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md

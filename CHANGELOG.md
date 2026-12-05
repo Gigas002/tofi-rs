@@ -31,6 +31,8 @@ libtofi-rs API change: `EntryConfig` gains a public `hint_font` field, so code t
 
 ### Changed
 
+- Dependencies updated within their versions; dependabot groups its updates into one
+  weekly pull request.
 - **`libtofi_rs::entry::EntryConfig` has a new field, `hint_font`.** Struct literals must set it or end in `..EntryConfig::default()` (default `true`).
 
 ### Deprecated
