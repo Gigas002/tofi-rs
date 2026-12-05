@@ -7,6 +7,9 @@
 //! writes pixels into [`ShmPool::data_mut`], then passes the matching
 //! [`ShmPool::buffer`] to `wl_surface_attach`.
 
+// The workspace denies unsafe code; mapping the shared-memory pool and handing out its bytes has no safe form (DECISIONS.md).
+#![allow(unsafe_code)]
+
 use std::ffi::c_void;
 use std::os::unix::io::{AsFd, OwnedFd};
 use std::ptr::{self, NonNull};

@@ -69,3 +69,14 @@ weekly pull request, and every GitHub Actions update into another. **Why**: one 
 request a week to review, and the lockfile moves as a whole. **Alternatives**: majors in
 pull requests of their own (more pull requests). **Cost**: a major that breaks the build
 holds the whole group until it's fixed in that pull request.
+
+### Workspace lints; `unsafe` denied, not forbidden
+
+**Decision** (2026-12-06): the workspace warns on `missing_docs` and denies `unsafe_code`,
+replacing the `#![deny(unsafe_code)]` each module repeated. Unsafe code is allowed, with
+its reason, where it has no safe form: mapping the shared-memory pool (`shm`), Cairo
+drawing into that memory through a raw pointer (`renderer`, `entry` and entry's tests),
+and the drun tests that set environment variables. **Why**: one place for the lints every
+crate follows; `forbid` cannot be lifted where the platform needs it. **Alternatives**: no
+workspace lint for unsafe code (nothing stops it spreading).
+

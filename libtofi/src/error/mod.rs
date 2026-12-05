@@ -1,5 +1,4 @@
 //! Library-wide error type (`libtofi::Error`) and `Result` alias.
-#![deny(unsafe_code)]
 //!
 //! # Design
 //!
@@ -41,3 +40,6 @@ pub enum Error {
 
 /// Convenience alias — mirrors `std::result::Result` with `crate::Error`.
 pub type Result<T> = std::result::Result<T, Error>;
+
+#[cfg(test)]
+mod tests;

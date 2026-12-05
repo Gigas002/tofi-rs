@@ -1,5 +1,4 @@
 //! Scale factor helpers.
-#![deny(unsafe_code)]
 //!
 //! # Scale encoding
 //!

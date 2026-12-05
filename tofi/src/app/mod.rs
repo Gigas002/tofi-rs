@@ -1,5 +1,4 @@
 //! Application entry point — Wayland wiring, event loop, and submission logic.
-#![deny(unsafe_code)]
 
 #[cfg(feature = "renderer")]
 mod filter_utils;

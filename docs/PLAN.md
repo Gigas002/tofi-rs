@@ -58,15 +58,15 @@ libtofi-rs.
 
 | Risk | Check | Decides |
 | ---- | ----- | ------- |
-| The renderer's move changes the launcher | The entry drawn into memory for many looks (themes, fonts, horizontal, paddings, outline and border, hidden input, cursor styles) and states (empty, typed, selected, paged, placeholder), before and after | Nothing ships until identical |
-| The loop's move changes what is shown or printed | tofi in a headless sway: screenshots after each key of scripted sessions in dmenu, run and drun modes at scales 1 and 2, their stdout and exit codes, before and after; the live tests | Same |
+| The renderer's move changes the launcher | tofi in a headless sway: a screenshot after each key of 9 scripted sessions (dmenu at scales 1 and 2, the example themes horizontal and centred, hidden input, `scale = false`, Unicode, drun), 105 frames with their stdout and exit codes, before and after | Nothing ships until identical |
+| The loop's move changes what is shown or printed | The same 105 frames, stdouts and exit codes; the live tests | Same |
 
 ## Milestones and steps
 
 ### 1. The layered architecture
 
 - [x] 1.1 Dependencies updated, dependabot grouped (85b7500).
-- [ ] 1.2 Workspace lints; public items documented; module folders; crate READMEs.
+- [x] 1.2 Workspace lints; public items documented; module folders; crate READMEs.
 - [ ] 1.3 `tofi-rs-gui-ui`: the canvas, text and the launcher's painting on plain values.
       Done when the drawn entries are identical.
 - [ ] 1.4 `tofi-rs-wayland`: the connection, surface, buffers, keyboard and clipboard,
@@ -79,3 +79,6 @@ libtofi-rs.
 ## Progress
 
 - 1.1 85b7500: lockfile only; every direct dependency was on its latest major.
+- 1.2: workspace lints (`unsafe_code` denied, allowed where Cairo draws into the
+  shared-memory buffer and where it is mapped, and in tests that set the environment);
+  every public item documented; `error` in a folder with its tests; crate READMEs.

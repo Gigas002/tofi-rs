@@ -42,9 +42,13 @@ pub struct SurfaceConfig {
     pub anchor: zwlr_layer_surface_v1::Anchor,
     /// Exclusive zone: -1 = ignore others, 0 = avoid, >0 = claim space.
     pub exclusive_zone: i32,
+    /// Space from the top edge.
     pub margin_top: i32,
+    /// Space from the right edge.
     pub margin_right: i32,
+    /// Space from the bottom edge.
     pub margin_bottom: i32,
+    /// Space from the left edge.
     pub margin_left: i32,
     /// Output to appear on; `None` means let the compositor choose.
     pub output: Option<super::OutputInfo>,
@@ -54,7 +58,9 @@ pub struct SurfaceConfig {
 
 /// Live Wayland surface state for the launcher window.
 pub struct SurfaceState {
+    /// The Wayland surface.
     pub wl_surface: wl_surface::WlSurface,
+    /// Its layer-shell role.
     pub layer_surface: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
     /// Logical width as reported by the `configure` event.
     pub width: u32,

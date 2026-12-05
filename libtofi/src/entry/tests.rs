@@ -3,6 +3,9 @@
 //! Creates in-memory ARGB buffers (no Wayland display needed) and verifies
 //! that [`Entry`] draws non-zero pixels and produces sane clip rectangles.
 
+// The workspace denies unsafe code; the tests create entries over their own buffers (DECISIONS.md).
+#![allow(unsafe_code)]
+
 #[cfg(feature = "renderer")]
 mod entry_tests {
     use crate::entry::{Entry, EntryConfig};

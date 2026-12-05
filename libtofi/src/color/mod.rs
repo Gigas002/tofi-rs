@@ -1,5 +1,4 @@
 //! Color type and hex-string parsing.
-#![deny(unsafe_code)]
 //!
 //! # Format
 //!
@@ -21,9 +20,13 @@ use crate::error::{Error, Result};
 /// RGBA color with linear `f32` channels in `0.0..=1.0`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Color {
+    /// Red, `0.0..=1.0`.
     pub r: f32,
+    /// Green, `0.0..=1.0`.
     pub g: f32,
+    /// Blue, `0.0..=1.0`.
     pub b: f32,
+    /// Alpha (opacity), `0.0..=1.0`.
     pub a: f32,
 }
 

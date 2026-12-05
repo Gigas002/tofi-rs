@@ -7,3 +7,7 @@ version = "1.2.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/Gigas002/tofi-rs"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_code = "deny"

@@ -1,5 +1,4 @@
 //! `tofi` binary — wires CLI, config, theme, and settings into the app.
-#![deny(unsafe_code)]
 
 mod app;
 mod cli;

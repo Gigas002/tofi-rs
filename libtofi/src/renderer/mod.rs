@@ -10,6 +10,9 @@
 //! [`crate::shm::ShmPool`] satisfies this requirement as long as the
 //! `ShmPool` is not dropped or resized while the `Renderer` is alive.
 
+// The workspace denies unsafe code; Cairo draws into the shared-memory buffer through a raw pointer (DECISIONS.md).
+#![allow(unsafe_code)]
+
 #[cfg(feature = "renderer")]
 use cairo::{Context, Format, ImageSurface};
 #[cfg(feature = "renderer")]

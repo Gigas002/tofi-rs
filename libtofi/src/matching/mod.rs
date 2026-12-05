@@ -1,5 +1,4 @@
 //! Matching algorithms.
-#![deny(unsafe_code)]
 //!
 //! # Algorithms
 //!

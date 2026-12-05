@@ -5,6 +5,9 @@
 //! [`Entry::new`] is `unsafe` because it wraps raw SHM buffer memory.
 //! See the function's doc-comment for invariants.
 
+// The workspace denies unsafe code; Cairo draws into the shared-memory buffer through a raw pointer (DECISIONS.md).
+#![allow(unsafe_code)]
+
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use cairo::{Context, FillRule, Format, ImageSurface, Operator};
@@ -42,9 +45,13 @@ pub enum CursorStyle {
 /// by the pango backend.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Directional {
+    /// Above.
     pub top: i32,
+    /// To the right.
     pub right: i32,
+    /// Below.
     pub bottom: i32,
+    /// To the left.
     pub left: i32,
 }
 
@@ -96,7 +103,9 @@ pub struct CursorTheme {
     pub color: Option<Color>,
     /// Text color under a block cursor; `None` → use entry background color.
     pub text_color: Option<Color>,
+    /// Bar, block or underscore.
     pub style: CursorStyle,
+    /// The corner radius of a block cursor.
     pub corner_radius: u32,
     /// Bar / underscore thickness in pixels; `None` → font-computed default.
     pub thickness: Option<u32>,
@@ -138,50 +147,81 @@ pub(crate) struct ResolvedCursorTheme {
 #[derive(Debug, Clone)]
 pub struct EntryConfig {
     // Font
+    /// The font family, or a path to a font file.
     pub font_name: String,
+    /// The font size in points.
     pub font_size: u32,
+    /// OpenType features, comma-separated (`"liga 0, smcp"`).
     pub font_features: String,
+    /// Variable-font axes, comma-separated (`"wght 700"`).
     pub font_variations: String,
     /// Hint glyph outlines (fontconfig decides how); `false` turns hinting off.
     pub hint_font: bool,
 
     // Colors
+    /// The text colour.
     pub foreground_color: Color,
+    /// The window's background.
     pub background_color: Color,
+    /// The matched part of the selected result.
     pub selection_highlight_color: Color,
+    /// The border's colour.
     pub border_color: Color,
+    /// The outline's colour, around the border.
     pub outline_color: Color,
 
     // Border / geometry
+    /// The window's corner radius.
     pub corner_radius: u32,
+    /// The border's width.
     pub border_width: u32,
+    /// The outline's width.
     pub outline_width: u32,
+    /// Space above the text.
     pub padding_top: u32,
+    /// Space below the text.
     pub padding_bottom: u32,
+    /// Space left of the text.
     pub padding_left: u32,
+    /// Space right of the text.
     pub padding_right: u32,
+    /// Whether text is cut at the padding instead of the border.
     pub clip_to_padding: bool,
 
     // Text layout
+    /// The prompt before the input.
     pub prompt_text: String,
+    /// Space between the prompt and the input.
     pub prompt_padding: u32,
+    /// Shown while the input is empty.
     pub placeholder_text: String,
+    /// How many results to show at most; 0 for as many as fit.
     pub num_results: u32,
+    /// Space between results.
     pub result_spacing: i32,
+    /// Results in a row after the input instead of a column under it.
     pub horizontal: bool,
     /// Minimum input field width in horizontal mode.
     pub input_width: u32,
 
     // Per-element themes
+    /// The cursor.
     pub cursor_theme: CursorTheme,
+    /// The prompt's text.
     pub prompt_theme: TextTheme,
+    /// The input's text.
     pub input_theme: TextTheme,
+    /// The placeholder's text.
     pub placeholder_theme: TextTheme,
+    /// A result's text.
     pub default_result_theme: TextTheme,
+    /// Every other result's text.
     pub alternate_result_theme: TextTheme,
+    /// The selected result's text.
     pub selection_theme: TextTheme,
 
     // Input behaviour
+    /// Whether the input shows as `hidden_character`s (passwords).
     pub hide_input: bool,
     /// UTF-8 string displayed per character when `hide_input` is `true`.
     /// Empty string = fully hidden.
@@ -268,9 +308,13 @@ pub struct Entry {
     pub index: usize,
 
     // Clip rectangle in physical / device pixels (set by entry_init).
+    /// The clip rectangle's left edge, in physical pixels.
     pub clip_x: u32,
+    /// The clip rectangle's top edge, in physical pixels.
     pub clip_y: u32,
+    /// The clip rectangle's width, in physical pixels.
     pub clip_width: u32,
+    /// The clip rectangle's height, in physical pixels.
     pub clip_height: u32,
 
     // Runtime state (mutated by the caller between frames).
@@ -290,6 +334,7 @@ pub struct Entry {
     pub last_num_results_drawn: usize,
 
     // Config (immutable after init).
+    /// The look, fixed at creation.
     pub config: EntryConfig,
 
     // Resolved themes (set during init after fallback application).
