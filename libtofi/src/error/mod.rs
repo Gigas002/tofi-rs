@@ -3,7 +3,6 @@
 //! # Design
 //!
 //! - Uses `thiserror` for the library; no `anyhow` at the public API boundary.
-//! - Wayland-specific variants are added behind `#[cfg(feature = "wayland")]`.
 
 use thiserror::Error;
 
@@ -11,11 +10,6 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// A Wayland protocol or connection error.
-    #[cfg(feature = "wayland")]
-    #[error("Wayland error: {0}")]
-    Wayland(String),
-
     /// An I/O error (config files, history, lock, cache, etc.).
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),

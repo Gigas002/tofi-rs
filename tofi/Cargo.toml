@@ -17,9 +17,10 @@ workspace = true
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
-# Features mirror libtofi-rs; `default-features = false` so this crate's `[features]` control the library.
+# `default-features = false`: this crate's `[features]` choose the libraries'.
 libtofi-rs = { path = "../libtofi", default-features = false }
 tofi-rs-gui-ui = { path = "../tofi-rs-gui-ui", default-features = false }
+tofi-rs-wayland = { path = "../tofi-rs-wayland", optional = true }
 rustix = { version = "1", features = ["event"] }
 serde = { version = "1", features = ["derive"] }
 serde_ignored = "0.1"
@@ -43,9 +44,10 @@ default = [
     "history",
     "logging",
 ]
-wayland = ["libtofi-rs/wayland"]
-renderer = ["libtofi-rs/renderer", "tofi-rs-gui-ui/renderer"]
-clipboard = ["libtofi-rs/clipboard"]
+wayland = ["dep:tofi-rs-wayland"]
+renderer = ["tofi-rs-gui-ui/renderer"]
+# Paste; implies `wayland`.
+clipboard = ["wayland", "tofi-rs-wayland/clipboard"]
 history = []
 logging = ["dep:tracing-subscriber", "libtofi-rs/logging"]
 completions = ["dep:clap_complete", "dep:clap_complete_nushell"]

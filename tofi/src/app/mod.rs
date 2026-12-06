@@ -3,6 +3,8 @@
 #[cfg(feature = "renderer")]
 mod filter_utils;
 mod history_utils;
+#[cfg(feature = "wayland")]
+mod launch;
 mod run_utils;
 mod submit_utils;
 
@@ -32,12 +34,11 @@ pub fn run(settings: Settings) -> bool {
 fn run_inner(settings: Settings) -> bool {
     tracing::debug!("connecting to Wayland");
     let (mut state, mut event_queue) =
-        libtofi_rs::wayland::connect().expect("Failed to initialize Wayland");
+        tofi_rs_wayland::connect().expect("Failed to initialize Wayland");
     tracing::debug!("Wayland connected");
 
     let mode = settings.mode;
     state.physical_keybindings = true;
-    state.auto_accept_single = false;
     state.hide_cursor = settings.hide_cursor;
     state.keyboard_state.physical_keybindings = true;
 
@@ -53,24 +54,33 @@ fn run_inner(settings: Settings) -> bool {
         "creating layer surface",
     );
 
-    libtofi_rs::wayland::surface::create_surface(&mut state, &mut event_queue, &surface_cfg, {
+    tofi_rs_wayland::surface::create_surface(&mut state, &mut event_queue, &surface_cfg, {
         let c = settings.background_color;
         [c.r, c.g, c.b, c.a]
     })
     .expect("Failed to create layer surface");
 
+    let mut launch = launch::Launch::default();
     #[cfg(feature = "renderer")]
     let (all_entries, mut painter) = {
         let (width, height) = (surface_cfg.width, surface_cfg.height);
-        init_entry(&mut state, &mut event_queue, &settings, width, height, mode)
+        init_entry(
+            &mut state,
+            &mut event_queue,
+            &mut launch,
+            &settings,
+            (width, height),
+            mode,
+        )
     };
     #[cfg(not(feature = "renderer"))]
     let (all_entries, mut painter): (Vec<String>, Painter) = (Vec::new(), ());
 
-    let _ = libtofi_rs::wayland::Anchor::Top;
+    let _ = tofi_rs_wayland::Anchor::Top;
     event_loop(
         &mut state,
         &mut event_queue,
+        &mut launch,
         &settings,
         mode,
         all_entries,
@@ -88,8 +98,9 @@ fn run_inner(settings: Settings) -> bool {
 
 #[cfg(feature = "wayland")]
 fn event_loop(
-    state: &mut libtofi_rs::wayland::WaylandState,
-    event_queue: &mut libtofi_rs::wayland::EventQueue<libtofi_rs::wayland::WaylandState>,
+    state: &mut tofi_rs_wayland::WaylandState,
+    event_queue: &mut tofi_rs_wayland::EventQueue<tofi_rs_wayland::WaylandState>,
+    launch: &mut launch::Launch,
     settings: &Settings,
     mode: LaunchMode,
     all_entries: Vec<String>,
@@ -102,7 +113,7 @@ fn event_loop(
     let mut filtered_for = String::new();
     // drun entries' keywords, in the order of `all_entries`; empty otherwise.
     #[cfg(feature = "renderer")]
-    let keywords: Vec<String> = state
+    let keywords: Vec<String> = launch
         .drun_entries
         .iter()
         .map(|e| e.keywords.clone())
@@ -113,37 +124,43 @@ fn event_loop(
 
         let timeout_ms = compute_timeout(state);
         poll_events(state, event_queue, timeout_ms);
+        apply_events(state, launch);
 
-        #[cfg(all(feature = "clipboard", feature = "renderer"))]
+        #[cfg(feature = "clipboard")]
         if state.clipboard.read_fd.is_some() {
-            libtofi_rs::wayland::read_clipboard(state);
+            tofi_rs_wayland::read_clipboard(state);
+            apply_events(state, launch);
         }
 
         handle_key_repeat(state);
+        apply_events(state, launch);
 
-        if state.closed {
+        if state.closed || launch.close {
             tracing::debug!("user cancelled");
             return false;
         }
 
-        if state.submit {
-            state.submit = false;
+        if launch.submit {
+            launch.submit = false;
             tracing::debug!("user submitted");
-            if let Some(result) = on_submit(state, settings, mode) {
+            if let Some(result) = on_submit(launch, settings, mode) {
                 return result;
             }
         }
 
-        if state.redraw {
-            state.redraw = false;
+        if launch.redraw {
+            launch.redraw = false;
             #[cfg(feature = "renderer")]
             handle_redraw(
                 state,
                 event_queue,
+                launch,
                 painter,
-                &all_entries,
-                &keywords,
-                &mut filtered_for,
+                Filter {
+                    all_entries: &all_entries,
+                    keywords: &keywords,
+                    filtered_for: &mut filtered_for,
+                },
                 settings,
             );
         }
@@ -152,8 +169,21 @@ fn event_loop(
 
 // ── Event loop helpers ────────────────────────────────────────────────────────
 
+/// Applies the platform's queued events to the launcher, oldest first.
 #[cfg(feature = "wayland")]
-fn compute_timeout(state: &libtofi_rs::wayland::WaylandState) -> i32 {
+fn apply_events(state: &mut tofi_rs_wayland::WaylandState, launch: &mut launch::Launch) {
+    for event in state.take_events() {
+        if launch.apply(&event) == launch::Effect::Paste {
+            #[cfg(feature = "clipboard")]
+            state.clipboard.begin_paste();
+            #[cfg(not(feature = "clipboard"))]
+            tracing::debug!("Paste: clipboard feature disabled");
+        }
+    }
+}
+
+#[cfg(feature = "wayland")]
+fn compute_timeout(state: &tofi_rs_wayland::WaylandState) -> i32 {
     match state.keyboard_state.repeat.timeout() {
         None => -1,
         Some(d) => d.as_millis().min(i32::MAX as u128) as i32,
@@ -162,8 +192,8 @@ fn compute_timeout(state: &libtofi_rs::wayland::WaylandState) -> i32 {
 
 #[cfg(feature = "wayland")]
 fn poll_events(
-    state: &mut libtofi_rs::wayland::WaylandState,
-    event_queue: &mut libtofi_rs::wayland::EventQueue<libtofi_rs::wayland::WaylandState>,
+    state: &mut tofi_rs_wayland::WaylandState,
+    event_queue: &mut tofi_rs_wayland::EventQueue<tofi_rs_wayland::WaylandState>,
     timeout_ms: i32,
 ) {
     let guard = event_queue.prepare_read();
@@ -207,24 +237,20 @@ fn poll_events(
 }
 
 #[cfg(feature = "wayland")]
-fn handle_key_repeat(state: &mut libtofi_rs::wayland::WaylandState) {
+fn handle_key_repeat(state: &mut tofi_rs_wayland::WaylandState) {
     if state.keyboard_state.repeat.active && state.keyboard_state.repeat.rate > 0 {
         use std::time::Instant;
         if Instant::now() >= state.keyboard_state.repeat.next {
             let keycode = state.keyboard_state.repeat.keycode;
             state.keyboard_state.advance_repeat();
-            libtofi_rs::wayland::handle_keypress(state, keycode);
+            tofi_rs_wayland::press(state, keycode);
         }
     }
 }
 
 #[cfg(all(feature = "wayland", feature = "renderer"))]
-fn on_submit(
-    state: &libtofi_rs::wayland::WaylandState,
-    settings: &Settings,
-    mode: LaunchMode,
-) -> Option<bool> {
-    if submit_utils::do_submit(state, settings, mode) {
+fn on_submit(launch: &launch::Launch, settings: &Settings, mode: LaunchMode) -> Option<bool> {
+    if submit_utils::do_submit(launch, settings, mode) {
         Some(true)
     } else {
         None
@@ -232,25 +258,36 @@ fn on_submit(
 }
 
 #[cfg(all(feature = "wayland", not(feature = "renderer")))]
-fn on_submit(
-    _state: &libtofi_rs::wayland::WaylandState,
-    _settings: &Settings,
-    _mode: LaunchMode,
-) -> Option<bool> {
+fn on_submit(_launch: &launch::Launch, _settings: &Settings, _mode: LaunchMode) -> Option<bool> {
     Some(true)
+}
+
+/// Every entry, and the query the results were last filtered for.
+#[cfg(all(feature = "wayland", feature = "renderer"))]
+struct Filter<'a> {
+    /// Every entry, unfiltered.
+    all_entries: &'a [String],
+    /// drun entries' keywords, in the order of `all_entries`; empty otherwise.
+    keywords: &'a [String],
+    /// The query `entry.results` was last filtered for.
+    filtered_for: &'a mut String,
 }
 
 #[cfg(all(feature = "wayland", feature = "renderer"))]
 fn handle_redraw(
-    state: &mut libtofi_rs::wayland::WaylandState,
-    event_queue: &mut libtofi_rs::wayland::EventQueue<libtofi_rs::wayland::WaylandState>,
+    state: &mut tofi_rs_wayland::WaylandState,
+    event_queue: &mut tofi_rs_wayland::EventQueue<tofi_rs_wayland::WaylandState>,
+    launch: &mut launch::Launch,
     painter: &mut Painter,
-    all_entries: &[String],
-    keywords: &[String],
-    filtered_for: &mut String,
+    filter: Filter<'_>,
     settings: &Settings,
 ) {
-    if let Some(entry) = state.entry.as_mut() {
+    let Filter {
+        all_entries,
+        keywords,
+        filtered_for,
+    } = filter;
+    if let Some(entry) = launch.entry.as_mut() {
         // Navigation redraws too; only a changed query needs a new list.
         if entry.input != *filtered_for {
             entry.results =
@@ -260,7 +297,7 @@ fn handle_redraw(
         }
         entry.num_results_drawn = painter.draw(&frame(entry));
         painter.flush();
-        libtofi_rs::wayland::surface::draw(state).expect("Failed to redraw entry");
+        tofi_rs_wayland::surface::draw(state).expect("Failed to redraw entry");
         event_queue.flush().expect("Wayland flush after redraw");
     }
 }
@@ -270,15 +307,15 @@ fn handle_redraw(
 #[cfg(all(feature = "wayland", feature = "renderer"))]
 #[allow(unsafe_code)]
 fn init_entry(
-    state: &mut libtofi_rs::wayland::WaylandState,
-    event_queue: &mut libtofi_rs::wayland::EventQueue<libtofi_rs::wayland::WaylandState>,
+    state: &mut tofi_rs_wayland::WaylandState,
+    event_queue: &mut tofi_rs_wayland::EventQueue<tofi_rs_wayland::WaylandState>,
+    launch: &mut launch::Launch,
     settings: &Settings,
-    width: u32,
-    height: u32,
+    (width, height): (u32, u32),
     mode: LaunchMode,
 ) -> (Vec<String>, Painter) {
     use libtofi_rs::entry::Entry;
-    use libtofi_rs::scale::scale_apply_inverse;
+    use tofi_rs_wayland::scale::scale_apply_inverse;
 
     let (data_ptr, phys_w, phys_h, buffer_scale) = {
         let surf = state.surface.as_mut().expect("surface must exist");
@@ -308,7 +345,7 @@ fn init_entry(
         unsafe { Painter::new(data_ptr, phys_w, phys_h, scale_num, logical, entry_config) }
             .expect("Failed to create entry");
 
-    entry.results = load_mode_entries(mode, settings, state);
+    entry.results = load_mode_entries(mode, settings, launch);
     let all_entries = entry.results.clone();
     tracing::debug!(count = all_entries.len(), "entries loaded");
     entry.num_results_drawn = painter.draw(&frame(&entry));
@@ -317,9 +354,9 @@ fn init_entry(
     if let Some(surf) = state.surface.as_mut() {
         surf.index = painter.ready_index();
     }
-    libtofi_rs::wayland::surface::draw(state).expect("Failed to commit entry frame");
+    tofi_rs_wayland::surface::draw(state).expect("Failed to commit entry frame");
     event_queue.flush().expect("Wayland flush failed");
-    state.entry = Some(entry);
+    launch.entry = Some(entry);
     tracing::debug!("entry widget initialized");
 
     (all_entries, painter)
@@ -341,9 +378,9 @@ fn frame(entry: &libtofi_rs::entry::Entry) -> tofi_rs_gui_ui::molecules::launche
 
 #[cfg(feature = "wayland")]
 fn select_output<'a>(
-    outputs: &'a [libtofi_rs::wayland::OutputInfo],
+    outputs: &'a [tofi_rs_wayland::OutputInfo],
     target: &str,
-) -> Option<&'a libtofi_rs::wayland::OutputInfo> {
+) -> Option<&'a tofi_rs_wayland::OutputInfo> {
     if target.is_empty() {
         return outputs.first();
     }
@@ -361,9 +398,9 @@ fn select_output<'a>(
 
 /// The logical size of `output`, which percentages and margins refer to.
 #[cfg(feature = "wayland")]
-fn output_size(output: Option<&libtofi_rs::wayland::OutputInfo>) -> (u32, u32) {
+fn output_size(output: Option<&tofi_rs_wayland::OutputInfo>) -> (u32, u32) {
     output
-        .map(libtofi_rs::wayland::OutputInfo::logical_size)
+        .map(tofi_rs_wayland::OutputInfo::logical_size)
         .filter(|&(w, h)| w > 0 && h > 0)
         .unwrap_or((1920, 1080))
 }
@@ -381,7 +418,7 @@ fn px(uv: &crate::theme::UnitValue, dim: u32) -> u32 {
 /// divided by to become logical: the output's scale with `scale = false`
 /// (values are physical pixels), else 1.
 #[cfg(feature = "wayland")]
-fn pixel_scale(settings: &Settings, output: Option<&libtofi_rs::wayland::OutputInfo>) -> f64 {
+fn pixel_scale(settings: &Settings, output: Option<&tofi_rs_wayland::OutputInfo>) -> f64 {
     if settings.scale {
         return 1.0;
     }
@@ -409,11 +446,11 @@ fn make_surface_config(
     out_w: u32,
     out_h: u32,
     px_scale: f64,
-    output: Option<libtofi_rs::wayland::OutputInfo>,
-) -> libtofi_rs::wayland::surface::SurfaceConfig {
+    output: Option<tofi_rs_wayland::OutputInfo>,
+) -> tofi_rs_wayland::surface::SurfaceConfig {
     use submit_utils::anchor_to_layer;
     let l = |uv, dim| logical_px(uv, dim, px_scale);
-    libtofi_rs::wayland::surface::SurfaceConfig {
+    tofi_rs_wayland::surface::SurfaceConfig {
         width: l(&settings.width, out_w),
         height: l(&settings.height, out_h),
         anchor: anchor_to_layer(settings.anchor),
@@ -475,7 +512,7 @@ fn make_entry_config(
 fn load_mode_entries(
     mode: LaunchMode,
     settings: &Settings,
-    state: &mut libtofi_rs::wayland::WaylandState,
+    launch: &mut launch::Launch,
 ) -> Vec<String> {
     match mode {
         LaunchMode::Dmenu => {
@@ -521,7 +558,7 @@ fn load_mode_entries(
                 history_utils::sort_drun_by_history(&mut entries, &hist);
             }
             let names: Vec<String> = entries.iter().map(|e| e.name.clone()).collect();
-            state.drun_entries = entries;
+            launch.drun_entries = entries;
             names
         }
     }

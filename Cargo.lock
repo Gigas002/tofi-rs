@@ -421,10 +421,6 @@ dependencies = [
  "tracing",
  "unicode-normalization",
  "walkdir",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-wlr",
- "xkbcommon",
 ]
 
 [[package]]
@@ -800,6 +796,7 @@ dependencies = [
  "serde_ignored",
  "tempfile",
  "tofi-rs-gui-ui",
+ "tofi-rs-wayland",
  "toml",
  "tracing",
  "tracing-subscriber",
@@ -817,6 +814,19 @@ dependencies = [
  "pangocairo",
  "thiserror",
  "tracing",
+]
+
+[[package]]
+name = "tofi-rs-wayland"
+version = "1.2.0"
+dependencies = [
+ "rustix",
+ "thiserror",
+ "tracing",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "xkbcommon",
 ]
 
 [[package]]

@@ -4,11 +4,9 @@
 //!
 //! | Feature | Role |
 //! | --- | --- |
-//! | `wayland` | Core Wayland client, SHM, surfaces |
-//! | `renderer` | Text input reaches the [`entry`] state (drawing it is `tofi-rs-gui-ui`'s) |
-//! | `clipboard` | Paste (`wayland::clipboard`; implies **`wayland`**) |
+//! | `logging` | Tracing instrumentation; zero-cost without a subscriber |
 //!
-//! With `--no-default-features`, only [`noop`] is guaranteed; optional modules are omitted.
+//! Headless: the Wayland connection is `tofi-rs-wayland`'s, drawing `tofi-rs-gui-ui`'s.
 
 pub mod error;
 pub use error::{Error, Result};
@@ -19,14 +17,8 @@ pub mod entry;
 pub mod input;
 pub mod lock;
 pub mod matching;
-pub mod scale;
 pub mod string_table;
 pub mod unicode;
-
-#[cfg(feature = "wayland")]
-pub mod shm;
-#[cfg(feature = "wayland")]
-pub mod wayland;
 
 /// Placeholder until real APIs land; keeps the workspace linked and compiling.
 pub fn noop() {}

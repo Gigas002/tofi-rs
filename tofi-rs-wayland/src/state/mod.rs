@@ -1,12 +1,8 @@
-//! Wayland client, SHM, surfaces (feature **`wayland`**).
+//! The connection: globals, outputs, the seat's keyboard and pointer, the clipboard, and
+//! what the compositor says, kept in [`WaylandState`].
 //!
 //! - [`connect`] establishes a connection and binds all registry globals.
-//! - [`surface::create_surface`] creates the layer surface, allocates SHM,
-//!   and handles fractional HiDPI via `wp_fractional_scale_v1` / `wp_viewport`.
-//! - [`WaylandState`] receives `wl_keyboard` events; XKB keymap and modifier
-//!   state are maintained in [`crate::input::keyboard::KeyboardState`].
-
-pub mod surface;
+//! - Key presses and pasted text are queued as [`Event`]s for the frontend.
 
 use wayland_client::{
     Connection, Dispatch, QueueHandle,
@@ -25,6 +21,10 @@ use wayland_protocols::wp::{
 use wayland_protocols::xdg::xdg_output::zv1::client::{zxdg_output_manager_v1, zxdg_output_v1};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
+#[cfg(feature = "clipboard")]
+use crate::clipboard;
+use crate::output::OutputInfo;
+use crate::surface;
 use crate::{Error, Result};
 
 /// Re-export of the layer-surface anchor bitflag type so callers do not need a
@@ -39,96 +39,9 @@ pub use wl_output::Transform as OutputTransform;
 /// `wayland-client` dependency.
 pub use wayland_client::EventQueue;
 
-#[cfg(feature = "clipboard")]
-pub mod clipboard;
-
-// ── OutputInfo ───────────────────────────────────────────────────────────────
-
-/// Information about a bound `wl_output`.
-///
-/// Populated during the second roundtrip.  `name` is empty for compositors
-/// that advertise `wl_output` < version 4.
-#[derive(Debug, Clone)]
-pub struct OutputInfo {
-    /// The underlying output proxy; kept for surface binding.
-    pub output: wl_output::WlOutput,
-    /// Human-readable output name (e.g. `"HDMI-A-1"`); empty pre-v4.
-    pub name: String,
-    /// Integer scale factor reported by the compositor.
-    pub scale: i32,
-    /// Pixel width of the current mode.
-    pub width: i32,
-    /// Pixel height of the current mode.
-    pub height: i32,
-    /// Output transform (rotation/flip).
-    ///
-    /// When this is `_90`, `_270`, `Flipped90`, or `Flipped270` the physical
-    /// width and height are swapped relative to the logical output rectangle.
-    pub transform: wl_output::Transform,
-    /// Logical size from `zxdg_output_v1`, when the compositor offers it.
-    xdg_logical_size: Option<(i32, i32)>,
-}
-
-impl OutputInfo {
-    fn new(output: wl_output::WlOutput) -> Self {
-        Self {
-            output,
-            name: String::new(),
-            scale: 1,
-            width: 0,
-            height: 0,
-            transform: wl_output::Transform::Normal,
-            xdg_logical_size: None,
-        }
-    }
-
-    /// The current mode's size in physical pixels, as the output is rotated.
-    pub fn physical_size(&self) -> (u32, u32) {
-        rotated_size(self.width, self.height, self.transform)
-    }
-
-    /// The output's size in logical pixels: the unit of layer-surface sizes
-    /// and margins.
-    ///
-    /// Taken from `zxdg_output_v1` when available, since only it knows a
-    /// fractional scale; otherwise the physical size divided by the integer
-    /// `wl_output` scale.
-    pub fn logical_size(&self) -> (u32, u32) {
-        logical_size(self.physical_size(), self.scale, self.xdg_logical_size)
-    }
-}
-
-/// `width`×`height` of a mode, swapped when `transform` rotates by 90°/270°.
-pub(crate) fn rotated_size(width: i32, height: i32, transform: wl_output::Transform) -> (u32, u32) {
-    let (w, h) = (width.max(0) as u32, height.max(0) as u32);
-    match transform {
-        wl_output::Transform::_90
-        | wl_output::Transform::_270
-        | wl_output::Transform::Flipped90
-        | wl_output::Transform::Flipped270 => (h, w),
-        _ => (w, h),
-    }
-}
-
-/// The logical size: `xdg` when known, else `physical` / `scale`.
-pub(crate) fn logical_size(
-    physical: (u32, u32),
-    scale: i32,
-    xdg: Option<(i32, i32)>,
-) -> (u32, u32) {
-    if let Some((w, h)) = xdg
-        && w > 0
-        && h > 0
-    {
-        return (w as u32, h as u32);
-    }
-    let scale = scale.max(1) as u32;
-    (physical.0 / scale, physical.1 / scale)
-}
-
 // ── WaylandState ─────────────────────────────────────────────────────────────
 
-/// Bound Wayland globals, live connection, entry widget, and event flags.
+/// Bound Wayland globals, the live connection, the surface, and the queued events.
 ///
 /// Created by [`connect`]; drop to disconnect cleanly.  The [`EventQueue`]
 /// returned alongside must be dispatched to keep the connection alive.
@@ -171,27 +84,13 @@ pub struct WaylandState {
     /// When `true`, the pointer cursor is hidden on `wl_pointer::enter`.
     pub hide_cursor: bool,
     /// XKB keymap, modifier state, and key-repeat tracking.
-    pub keyboard_state: crate::input::keyboard::KeyboardState,
+    pub keyboard_state: crate::keyboard::KeyboardState,
 
-    // Declared before `surface` so it is dropped before the SHM pool is freed.
-    /// The entry layout widget.  Populated after `create_surface` and kept
-    /// alive for the duration of the session.  `None` before initialisation or
-    /// when the `renderer` feature is disabled.
-    #[cfg(feature = "renderer")]
-    pub entry: Option<crate::entry::Entry>,
-
-    /// Desktop entries loaded in drun mode.
-    pub drun_entries: Vec<crate::drun::DesktopEntry>,
-
-    /// Set by keyboard / repeat handlers when the entry needs to be redrawn.
-    pub redraw: bool,
-    /// Set when the user presses Enter — the main loop prints the result and exits.
-    pub submit: bool,
+    /// Key presses and pasted text since the frontend last took them ([`Self::take_events`]).
+    pub events: Vec<Event>,
 
     /// See `TofiConfig::physical_keybindings`.  Default: `true`.
     pub physical_keybindings: bool,
-    /// See `TofiConfig::auto_accept_single`.  Default: `false`.
-    pub auto_accept_single: bool,
 
     /// The launcher's layer surface; populated by [`surface::create_surface`].
     pub surface: Option<surface::SurfaceState>,
@@ -205,6 +104,11 @@ pub struct WaylandState {
 }
 
 impl WaylandState {
+    /// The events queued since the last call, oldest first.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
     fn new(connection: Connection) -> Self {
         Self {
             connection,
@@ -223,16 +127,11 @@ impl WaylandState {
             #[cfg(feature = "clipboard")]
             clipboard: clipboard::ClipboardState::default(),
             keyboard: None,
-            keyboard_state: crate::input::keyboard::KeyboardState::new(true),
+            keyboard_state: crate::keyboard::KeyboardState::new(true),
             pointer: None,
             hide_cursor: false,
-            drun_entries: Vec::new(),
-            #[cfg(feature = "renderer")]
-            entry: None,
-            redraw: false,
-            submit: false,
+            events: Vec::new(),
             physical_keybindings: true,
-            auto_accept_single: false,
             surface: None,
             closed: false,
             fractional_scale: 0,
@@ -450,7 +349,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandState {
                         {
                             state.keyboard_state.arm_repeat(keycode);
                         }
-                        handle_keypress(state, keycode);
+                        press(state, keycode);
                     }
                     _ => {}
                 }
@@ -837,20 +736,37 @@ impl Dispatch<wl_data_offer::WlDataOffer, ()> for WaylandState {
     }
 }
 
-// ── handle_keypress ───────────────────────────────────────────────────────────
+// ── Events ────────────────────────────────────────────────────────────────────
 
-/// Process one XKB keycode — classify the key into a [`crate::input::KeyAction`]
-/// and apply it to the entry widget and event flags.
+/// What the user did, for the frontend to act on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    /// A key was pressed, or repeats.
+    Key {
+        /// Control is held.
+        ctrl: bool,
+        /// Alt is held.
+        alt: bool,
+        /// Shift is held.
+        shift: bool,
+        /// The key's evdev code (see [`crate::evdev`]), or `u32::MAX` when a layout-bound
+        /// key has none.
+        key: u32,
+        /// The character it types, as a Unicode scalar value; 0 for none.
+        ch: u32,
+    },
+    /// Pasted text arrived (feature `clipboard`); more may follow.
+    Paste(String),
+    /// The paste ended.
+    PasteEnd,
+}
+
+/// Queues the press of the XKB `keycode` as an [`Event::Key`], with the modifiers held
+/// and the character it types.
 ///
 /// Called from the `wl_keyboard::key` event handler and from the key-repeat
-/// ticker in the main event loop.
-///
-/// `Close` and `Submit` actions return early without setting `redraw`.
-/// `Unknown` (unbound key) returns early without triggering `auto_accept_single`
-/// or `redraw`.  All other actions set `redraw = true` and, when
-/// `auto_accept_single` is enabled and exactly one result remains, set
-/// `submit = true`.
-pub fn handle_keypress(state: &mut WaylandState, keycode: u32) {
+/// ticker in the main event loop. Dropped while no keymap has arrived.
+pub fn press(state: &mut WaylandState, keycode: u32) {
     if !state.keyboard_state.is_ready() {
         tracing::warn!(
             "handle_keypress: keyboard not ready (keymap not loaded yet), dropping keycode={keycode}"
@@ -869,147 +785,13 @@ pub fn handle_keypress(state: &mut WaylandState, keycode: u32) {
          ctrl={ctrl} alt={alt} shift={shift}"
     );
 
-    let action = crate::input::classify_keypress(ctrl, alt, shift, key, ch);
-    tracing::debug!("handle_keypress: action={action:?}");
-
-    match action {
-        // ── Terminal actions (return immediately, no redraw) ───────────────────
-        crate::input::KeyAction::Close => {
-            tracing::debug!("handle_keypress: Close → setting state.closed = true");
-            state.closed = true;
-            return;
-        }
-        crate::input::KeyAction::Submit => {
-            tracing::debug!("handle_keypress: Submit → setting state.submit = true");
-            state.submit = true;
-            return;
-        }
-        // ── Unbound key ───────────────────────────────────────────────────────
-        crate::input::KeyAction::Unknown => {
-            tracing::debug!("handle_keypress: Unknown key — no action");
-            return;
-        }
-
-        // ── Text editing ──────────────────────────────────────────────────────
-        crate::input::KeyAction::InsertChar(c) =>
-        {
-            #[cfg(feature = "renderer")]
-            if let Some(entry) = state.entry.as_mut() {
-                crate::input::add_char(
-                    &mut entry.input,
-                    &mut entry.cursor_position,
-                    c,
-                    crate::entry::MAX_INPUT_LENGTH,
-                );
-                entry.reset_selection();
-            }
-        }
-        crate::input::KeyAction::DeleteChar =>
-        {
-            #[cfg(feature = "renderer")]
-            if let Some(entry) = state.entry.as_mut() {
-                crate::input::delete_char(&mut entry.input, &mut entry.cursor_position);
-                entry.reset_selection();
-            }
-        }
-        crate::input::KeyAction::DeleteWord =>
-        {
-            #[cfg(feature = "renderer")]
-            if let Some(entry) = state.entry.as_mut() {
-                crate::input::delete_word(&mut entry.input, &mut entry.cursor_position);
-                entry.reset_selection();
-            }
-        }
-        crate::input::KeyAction::ClearInput =>
-        {
-            #[cfg(feature = "renderer")]
-            if let Some(entry) = state.entry.as_mut() {
-                crate::input::clear_input(&mut entry.input, &mut entry.cursor_position);
-                entry.reset_selection();
-            }
-        }
-
-        // ── Clipboard ─────────────────────────────────────────────────────────
-        crate::input::KeyAction::Paste => {
-            #[cfg(feature = "clipboard")]
-            {
-                state.clipboard.begin_paste();
-            }
-            #[cfg(not(feature = "clipboard"))]
-            tracing::debug!("Paste: clipboard feature disabled");
-        }
-
-        // ── Navigation ────────────────────────────────────────────────────────
-        crate::input::KeyAction::PrevCursorOrResult =>
-        {
-            #[cfg(feature = "renderer")]
-            if let Some(entry) = state.entry.as_mut() {
-                if entry.show_cursor && entry.selection == 0 && entry.cursor_position > 0 {
-                    entry.cursor_position -= 1;
-                } else {
-                    entry.select_prev();
-                }
-            }
-        }
-        crate::input::KeyAction::NextCursorOrResult =>
-        {
-            #[cfg(feature = "renderer")]
-            if let Some(entry) = state.entry.as_mut() {
-                let n_chars = entry.input.chars().count();
-                if entry.show_cursor && entry.cursor_position < n_chars {
-                    entry.cursor_position += 1;
-                } else {
-                    entry.select_next();
-                }
-            }
-        }
-        crate::input::KeyAction::PrevResult =>
-        {
-            #[cfg(feature = "renderer")]
-            if let Some(entry) = state.entry.as_mut() {
-                entry.select_prev();
-            }
-        }
-        crate::input::KeyAction::NextResult =>
-        {
-            #[cfg(feature = "renderer")]
-            if let Some(entry) = state.entry.as_mut() {
-                entry.select_next();
-            }
-        }
-        crate::input::KeyAction::ResetSelection =>
-        {
-            #[cfg(feature = "renderer")]
-            if let Some(entry) = state.entry.as_mut() {
-                entry.reset_selection();
-            }
-        }
-        crate::input::KeyAction::PrevPage =>
-        {
-            #[cfg(feature = "renderer")]
-            if let Some(entry) = state.entry.as_mut() {
-                entry.select_prev_page();
-            }
-        }
-        crate::input::KeyAction::NextPage =>
-        {
-            #[cfg(feature = "renderer")]
-            if let Some(entry) = state.entry.as_mut() {
-                entry.select_next_page();
-            }
-        }
-    }
-
-    // auto_accept_single fires after any bound key that is not Close, Submit, or Unknown.
-    #[cfg(feature = "renderer")]
-    if state.auto_accept_single
-        && let Some(entry) = state.entry.as_ref()
-        && entry.results.len() == 1
-    {
-        state.submit = true;
-    }
-
-    state.redraw = true;
+    state.events.push(Event::Key {
+        ctrl,
+        alt,
+        shift,
+        key,
+        ch,
+    });
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -1094,8 +876,8 @@ pub fn connect() -> Result<(WaylandState, EventQueue<WaylandState>)> {
     Ok((state, event_queue))
 }
 
-/// Read available clipboard data from the active paste pipe and insert the
-/// decoded UTF-8 characters into the entry widget at the current cursor.
+/// Read available clipboard data from the active paste pipe and queue the
+/// decoded text as an [`Event::Paste`].
 ///
 /// Should be called from the main event loop whenever the clipboard fd may
 /// be readable (after a blocking poll that includes the fd, or after any
@@ -1103,9 +885,9 @@ pub fn connect() -> Result<(WaylandState, EventQueue<WaylandState>)> {
 /// `O_NONBLOCK`, so this function returns immediately when no data is
 /// available (`EAGAIN`).
 ///
-/// On EOF the pipe is closed and a redraw is triggered.  On a read error
+/// On EOF the pipe is closed and [`Event::PasteEnd`] queued.  On a read error
 /// the paste is cancelled.
-#[cfg(all(feature = "clipboard", feature = "renderer"))]
+#[cfg(feature = "clipboard")]
 pub fn read_clipboard(state: &mut WaylandState) {
     let Some(fd) = state.clipboard.read_fd.as_ref() else {
         return;
@@ -1116,25 +898,14 @@ pub fn read_clipboard(state: &mut WaylandState) {
         Ok(0) => {
             // EOF — compositor finished writing; paste is complete.
             state.clipboard.finish_paste();
-            state.redraw = true;
+            state.events.push(Event::PasteEnd);
             tracing::debug!("Clipboard paste complete (EOF)");
         }
         Ok(n) => {
             // Insert the received text at the cursor; a character split
             // across reads is completed by the next one.
             let text = state.clipboard.decode(&buf[..n]);
-            if let Some(entry) = state.entry.as_mut() {
-                for c in text.chars() {
-                    crate::input::add_char(
-                        &mut entry.input,
-                        &mut entry.cursor_position,
-                        c,
-                        crate::entry::MAX_INPUT_LENGTH,
-                    );
-                }
-                entry.reset_selection();
-            }
-            state.redraw = true;
+            state.events.push(Event::Paste(text));
         }
         Err(rustix::io::Errno::AGAIN) => {
             // No data available right now — will retry on next poll wakeup.
@@ -1146,6 +917,3 @@ pub fn read_clipboard(state: &mut WaylandState) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -124,6 +124,20 @@ impl Sway {
         Some(sway)
     }
 
+    /// Puts `text` on the clipboard with `wl-copy` (wl-clipboard), which serves it until
+    /// the returned guard is dropped; `None` without `wl-copy`.
+    pub fn copy(&self, text: &str) -> Option<Clipboard> {
+        let child = Command::new("wl-copy")
+            .args(["--foreground", "--", text])
+            .env("XDG_RUNTIME_DIR", self.runtime_dir())
+            .env("WAYLAND_DISPLAY", &self.display)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        Some(Clipboard { child })
+    }
+
     pub fn runtime_dir(&self) -> &Path {
         self.runtime.path()
     }
@@ -427,6 +441,18 @@ impl Tofi {
     /// Wait until stderr contains `needle`.
     pub fn wait_for_log(&self, needle: &str) {
         wait_for(needle, || self.stderr().contains(needle).then_some(()));
+    }
+}
+
+/// `wl-copy` serving the clipboard; stopped when dropped.
+pub struct Clipboard {
+    child: Child,
+}
+
+impl Drop for Clipboard {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 

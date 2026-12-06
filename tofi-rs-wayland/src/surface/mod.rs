@@ -24,7 +24,7 @@ use crate::scale::scale_apply;
 use crate::shm::ShmPool;
 use crate::{Error, Result};
 
-use super::WaylandState;
+use crate::state::WaylandState;
 
 // ── SurfaceConfig ─────────────────────────────────────────────────────────────
 
@@ -50,7 +50,7 @@ pub struct SurfaceConfig {
     /// Space from the left edge.
     pub margin_left: i32,
     /// Output to appear on; `None` means let the compositor choose.
-    pub output: Option<super::OutputInfo>,
+    pub output: Option<crate::output::OutputInfo>,
 }
 
 // ── SurfaceState ──────────────────────────────────────────────────────────────

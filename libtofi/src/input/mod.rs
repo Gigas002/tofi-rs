@@ -1,5 +1,4 @@
-//! Input handling — text editing helpers, key binding dispatch, and XKB
-//! keyboard state.
+//! Input handling — text editing helpers and key binding dispatch.
 //!
 //! # Structure
 //!
@@ -7,12 +6,9 @@
 //!   &mut usize)` — no Wayland or renderer dependency, fully unit-testable.
 //! - **[`KeyAction`] / [`classify_keypress`]**: pure key-binding dispatch —
 //!   maps `(ctrl, alt, shift, key, ch)` to a named action; fully unit-testable.
-//! - **[`keyboard`]**: [`keyboard::KeyboardState`] wraps `libxkbcommon` for
-//!   keymap parsing, modifier tracking, and key-repeat accounting.  Gated by
-//!   the **`wayland`** feature because keymaps are received from the compositor.
 //!
-#[cfg(feature = "wayland")]
-pub mod keyboard;
+//! The keyboard itself (keymap, modifiers, repeat) is the platform's: `tofi-rs-wayland`.
+//!
 #[cfg(test)]
 mod tests;
 
@@ -79,8 +75,8 @@ pub const KEY_KPENTER: u32 = 96;
 
 /// The logical action produced by a single key event.
 ///
-/// Returned by [`classify_keypress`] and consumed by `handle_keypress` in the
-/// Wayland layer.  All variants are pure data — no Wayland or renderer
+/// Returned by [`classify_keypress`] and applied by the frontend (tofi's
+/// `app/launch`).  All variants are pure data — no Wayland or renderer
 /// dependency — making [`classify_keypress`] fully unit-testable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyAction {

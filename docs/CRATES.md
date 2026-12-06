@@ -23,7 +23,7 @@ flowchart TD
         tofi_rs_gui_ui[tofi-rs-gui-ui]
     end
     subgraph l2 [Platform: the Wayland connection]
-        tofi_rs_wayland[tofi-rs-wayland: planned]
+        tofi_rs_wayland[tofi-rs-wayland]
     end
     subgraph l3 [Domain and use cases]
         libtofi_rs[libtofi-rs]
@@ -63,7 +63,7 @@ flowchart TD
 | Crate | Layer | Owns | Never |
 | ----- | ----- | ---- | ----- |
 | `libtofi-rs` | Domain and use cases | Entries from dmenu input and desktop files (drun), matching, the string table, Unicode handling, editing the input, the single-instance lock; headless | Wayland, drawing |
-| `tofi-rs-wayland` (planned) | Platform (Wayland) | The Wayland connection: layer-shell surface, shared-memory buffers, scaling, keyboard input as plain events (today `libtofi/src/wayland`, `shm/`, `input/keyboard.rs`) | matching, the look |
+| `tofi-rs-wayland` | Platform (Wayland) | The Wayland connection: layer-shell surface, shared-memory buffers, scaling, keyboard input as plain events | matching, the look |
 | `tofi-rs-gui-ui` | Design system | The look: tokens (colours, fonts), atoms and molecules (prompt, input, a result row) drawn on a canvas it is given | domain types, the Wayland connection |
 | `tofi-rs` | Frontend | The binary: cli, config, settings, logger, history, the loop, the launcher's screen (state, view model, view) and its widgets | matching rules, protocol code |
 

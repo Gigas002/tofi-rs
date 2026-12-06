@@ -11,7 +11,7 @@ onto this repository, and what doesn't follow them yet.
 | Crate | Layer | Status | Owns |
 | ----- | ----- | ------ | ---- |
 | `libtofi-rs` | Domain and use cases | exists | Entries from dmenu input and desktop files (drun), matching, the string table, Unicode handling, editing the input, the single-instance lock; headless |
-| `tofi-rs-wayland` | Platform (Wayland) | planned | The Wayland connection: layer-shell surface, shared-memory buffers, scaling, keyboard input as plain events (today `libtofi/src/wayland`, `shm/`, `input/keyboard.rs`) |
+| `tofi-rs-wayland` | Platform (Wayland) | exists | The Wayland connection: layer-shell surface, shared-memory buffers, scaling, keyboard input as plain events |
 | `tofi-rs-gui-ui` | Design system | exists | The look: tokens (colours, fonts), atoms and molecules (prompt, input, a result row) drawn on a canvas it is given |
 | `tofi-rs` | Frontend | exists | The binary: cli, config, settings, logger, history, the loop, the launcher's screen (state, view model, view) and its widgets |
 
@@ -24,13 +24,7 @@ The code predates these rules; the refactor that brings it here comes next (the 
 2026-12-05). Until it lands, this is what differs. Nothing here excuses new code from a rule:
 new code follows the rules, and a change that touches an item below moves it toward them.
 
-- **New crates** to create: `tofi-rs-wayland`.
-- **Manifests against [CRATES.md](CRATES.md)** (`check_crates.py`, run 2026-12-05 on the code as it was):
-  - `libtofi-rs` depends on `wayland-client`, restricted to other crates
-  - `libtofi-rs` depends on `wayland-protocols`, restricted to other crates
-  - `libtofi-rs` depends on `wayland-protocols-wlr`, restricted to other crates
-  - `libtofi-rs` depends on `xkbcommon`, restricted to other crates
-- **GUI** (§4.1): the Wayland connection, buffers and input move into the platform crate, drawing into the design system crate, both out of the headless library; the frontend gets screens as state + `view_model/` + `view/`, reaching the platform through ports; UI tests by layer (§7.8).
+- **GUI** (§4.1): the frontend gets screens as state + `view_model/` + `view/`, reaching the platform through ports; UI tests by layer (§7.8).
 - **Tooling** from the template: `scripts/gates.sh` (with the `crates` gate, `scripts/check_crates.py`), `stress.sh`, `coverage.sh` and `measure.py`. Until then, the commands in AGENTS.md.
 - **Tests**: hand-written fakes at ports (§7.7) wherever a test needs time, input, a terminal or a service.
 

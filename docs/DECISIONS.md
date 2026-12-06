@@ -97,3 +97,20 @@ design system, owns state. **Alternatives**: moving `Entry` whole (state and dra
 the design system, against its rules); a gui-ui with no feature (the minimal build would
 link Cairo).
 
+### The platform reports keys; the frontend decides what they do
+
+**Decision** (2026-12-06): `tofi-rs-wayland` keeps the connection's state only (globals,
+outputs, the surface and its buffers, keyboard and repeat, clipboard, the compositor's
+close). A key press is queued as `Event::Key` (modifiers, evdev code, character), pasted
+text as `Event::Paste` and `Event::PasteEnd`; tofi takes them after each dispatch, read of
+the clipboard and repeat tick, in that order, and applies them to its launcher state
+(`app/launch`, the screen in step 1.5), which asks the platform to start a paste when
+Ctrl+V is pressed. The entry, the drun entries and the redraw, submit and close flags left
+`WaylandState`. The evdev codes the keysym mapping returns are listed again in
+`tofi_rs_wayland::evdev`: they are the kernel's fixed numbers, and neither crate may depend
+on the other. libtofi-rs's `wayland`, `renderer` and `clipboard` features went with the
+code they gated. **Why**: the platform knows no entries (CRATES.md), and the state belongs
+to the screen. **Alternatives**: the platform calling back into the frontend for each key
+(a dependency the wrong way, or a trait object in the dispatch); a shared crate for the
+key codes (a crate for 27 constants).
+

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use xkbcommon::xkb::keysyms;
 use xkbcommon::xkb::{self, Keysym};
 
-use super::{
+use crate::evdev::{
     KEY_B, KEY_BACKSPACE, KEY_C, KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_F, KEY_G, KEY_H, KEY_HOME,
     KEY_J, KEY_K, KEY_KPENTER, KEY_L, KEY_LEFT, KEY_LEFTBRACE, KEY_M, KEY_N, KEY_P, KEY_PAGEDOWN,
     KEY_PAGEUP, KEY_RIGHT, KEY_TAB, KEY_U, KEY_UP, KEY_V, KEY_W,
@@ -282,3 +282,6 @@ pub fn keysym_to_linux_key(sym: Keysym) -> u32 {
         _ => u32::MAX,
     }
 }
+
+#[cfg(test)]
+mod tests;

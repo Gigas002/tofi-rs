@@ -5,7 +5,7 @@ use crate::settings::Settings;
 
 #[cfg(all(feature = "wayland", feature = "renderer"))]
 pub(crate) fn do_submit(
-    state: &libtofi_rs::wayland::WaylandState,
+    state: &super::launch::Launch,
     settings: &Settings,
     mode: LaunchMode,
 ) -> bool {
@@ -122,9 +122,9 @@ pub(crate) fn cursor_to_entry(
 }
 
 #[cfg(feature = "wayland")]
-pub(crate) fn anchor_to_layer(anchor: crate::theme::Anchor) -> libtofi_rs::wayland::Anchor {
+pub(crate) fn anchor_to_layer(anchor: crate::theme::Anchor) -> tofi_rs_wayland::Anchor {
     use crate::theme::Anchor as A;
-    use libtofi_rs::wayland::Anchor;
+    use tofi_rs_wayland::Anchor;
     match anchor {
         A::TopLeft => Anchor::Top | Anchor::Left,
         A::Top => Anchor::Top | Anchor::Left | Anchor::Right,

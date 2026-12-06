@@ -42,6 +42,13 @@ libtofi-rs API change: `EntryConfig` gains a public `hint_font` field, so code t
   safe to create; `libtofi_rs::renderer` and `Error::Renderer` are gone, and libtofi-rs no
   longer links Cairo or Pango. `wayland::surface::create_surface` takes the background as
   `[r, g, b, a]`.
+- **The Wayland connection moved out of libtofi-rs into the new `tofi-rs-wayland` crate**,
+  which libtofi-rs no longer links: `libtofi_rs::wayland` (and its `surface`, `clipboard`),
+  `shm`, `scale` and `input::keyboard` are now `tofi_rs_wayland`'s, and libtofi-rs's
+  `wayland`, `renderer` and `clipboard` features and `Error::Wayland` are gone. The
+  connection no longer edits the entry: it queues key presses and pasted text as
+  `tofi_rs_wayland::Event`s (`WaylandState::take_events`), and `handle_keypress` is
+  `press`, which only queues the key.
 
 ### Deprecated
 

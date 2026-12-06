@@ -31,7 +31,7 @@ use crate::{Error, Result};
 /// [`wl_buffer`] proxies at offsets 0 and `stride × height`.
 ///
 /// Generic over the Wayland event-dispatch state `D` so it can be created
-/// with any [`QueueHandle<D>`] without depending on [`crate::wayland::WaylandState`]
+/// with any [`QueueHandle<D>`] without depending on [`crate::state::WaylandState`]
 /// directly.
 pub struct ShmPool<D: 'static> {
     /// The underlying shared memory file; kept alive so the compositor can

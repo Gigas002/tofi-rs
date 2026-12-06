@@ -67,9 +67,9 @@ libtofi-rs.
 
 - [x] 1.1 Dependencies updated, dependabot grouped (85b7500).
 - [x] 1.2 Workspace lints; public items documented; module folders; crate READMEs (5d042be).
-- [x] 1.3 `tofi-rs-gui-ui`: the canvas, text and the launcher's painting on plain values.
+- [x] 1.3 `tofi-rs-gui-ui`: the canvas, text and the launcher's painting on plain values (fa86dd9).
       Done when the drawn entries are identical.
-- [ ] 1.4 `tofi-rs-wayland`: the connection, surface, buffers, keyboard and clipboard,
+- [x] 1.4 `tofi-rs-wayland`: the connection, surface, buffers, keyboard and clipboard,
       with keys as events. Done when the live screens and outputs are identical.
 - [ ] 1.5 tofi: the loop with its ports, `screens/launcher` as state + view model + view,
       the start-up. Done when the live screens and outputs are identical.
@@ -82,9 +82,15 @@ libtofi-rs.
 - 1.2 5d042be: workspace lints (`unsafe_code` denied, allowed where Cairo draws into the
   shared-memory buffer and where it is mapped, and in tests that set the environment);
   every public item documented; `error` in a folder with its tests; crate READMEs.
-- 1.3: `tofi-rs-gui-ui` (tokens: colour and look; canvas; atoms: frame and clip;
+- 1.3 fa86dd9: `tofi-rs-gui-ui` (tokens: colour and look; canvas; atoms: frame and clip;
   molecules: the launcher drawn from a `Frame`), its own `renderer` feature so the minimal
   build still has no Cairo. libtofi's `Entry` keeps only the state. The entry drawn into
   memory for 22 looks (scales 1, 1.5, 1.75, 2; horizontal; cursor styles; text themes with
   backgrounds and padding; hidden input; placeholder; font features), 16 states each:
   704 frames and result counts identical before and after; the 105 live frames identical.
+- 1.4: `tofi-rs-wayland` (state with the protocol handlers, output, surface, shm, scale,
+  keyboard, evdev, clipboard); key presses and paste text are queued as `Event`s, applied by
+  tofi's `app/launch` (the old key handling, now with 8 tests), which also holds the entry,
+  the drun entries and the flags. libtofi-rs is headless (no Wayland, no Cairo). A live
+  test for Ctrl+V pasting (wl-copy), passing before and after, failing with the paste
+  disabled. Render goldens (704) and live goldens (105) identical.
