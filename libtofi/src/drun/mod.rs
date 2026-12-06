@@ -1,5 +1,4 @@
 //! Desktop-entry discovery and launching for `tofi --drun`.
-#![deny(unsafe_code)]
 //!
 //! # Responsibilities
 //!

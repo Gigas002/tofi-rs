@@ -1,5 +1,4 @@
 //! Unicode helpers.
-#![deny(unsafe_code)]
 //!
 //! # Design
 //!

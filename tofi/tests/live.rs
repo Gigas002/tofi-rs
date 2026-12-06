@@ -35,6 +35,26 @@ fn dmenu_arrow_keys_move_the_selection() {
     assert_eq!(tofi.stdout(), "beta\n");
 }
 
+/// Ctrl+V types the clipboard's text. Skipped without `wl-copy`.
+#[cfg(feature = "clipboard")]
+#[test]
+fn ctrl_v_pastes_the_clipboard() {
+    let sway = sway_or_skip!();
+    let Some(_clipboard) = sway.copy("gamm") else {
+        eprintln!("skipped: wl-copy (wl-clipboard) not found");
+        return;
+    };
+    let mut kb = Keyboard::new(&sway);
+    let home = Home::new();
+    let mut tofi = Tofi::start(&sway, &home, &["--mode", "dmenu"], ITEMS);
+    tofi.wait_for_log("entry widget initialized");
+    kb.ctrl('v');
+    tofi.wait_for_log("Clipboard paste complete (EOF)");
+    kb.key("Return");
+    assert!(tofi.wait().success());
+    assert_eq!(tofi.stdout(), "gamma\n");
+}
+
 #[test]
 fn escape_cancels_with_failure() {
     let sway = sway_or_skip!();

@@ -1,5 +1,4 @@
 //! Scored string collections.
-#![deny(unsafe_code)]
 //!
 //! # Design
 //!
@@ -26,16 +25,22 @@ use crate::unicode::utf8_normalize;
 /// An owned, NFC-normalized string with search and history scores.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScoredString {
+    /// The string, NFC-normalized.
     pub string: String,
+    /// How well it matched the search; higher is better.
     pub search_score: i32,
+    /// How often it was picked before.
     pub history_score: i32,
 }
 
 /// A borrowed string reference with search and history scores.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScoredStringRef<'a> {
+    /// The string, NFC-normalized.
     pub string: &'a str,
+    /// How well it matched the search; higher is better.
     pub search_score: i32,
+    /// How often it was picked before.
     pub history_score: i32,
 }
 
@@ -102,6 +107,7 @@ impl StringVec {
         self.entries.len()
     }
 
+    /// Whether it holds no string.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -210,6 +216,7 @@ impl<'a> StringRefVec<'a> {
         self.entries.len()
     }
 
+    /// Whether it holds no string.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }

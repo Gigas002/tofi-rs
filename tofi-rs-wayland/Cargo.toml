@@ -1,0 +1,28 @@
+[package]
+name = "tofi-rs-wayland"
+version.workspace = true
+description = "The Wayland platform of the tofi-rs launcher: layer surface, buffers, keyboard and clipboard"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["wayland", "launcher", "tofi", "layer-shell"]
+categories = ["gui"]
+readme = "README.md"
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = "2"
+tracing = "0.1"
+rustix = { version = "1", features = ["mm", "pipe"] }
+# Wayland stack — all three must resolve to the same wayland-client major.
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+# XKB keyboard state — keymap parsing and modifier tracking.
+xkbcommon = "0.9"
+
+[features]
+# Paste from the clipboard (wl_data_device).
+clipboard = []

@@ -11,6 +11,10 @@ libtofi-rs API change: `EntryConfig` gains a public `hint_font` field, so code t
 
 ### Fixed
 
+- **tofi says what went wrong instead of crashing.** Without a Wayland compositor, without
+  the layer-shell protocol, when the window or the launcher can't be created, or when the
+  single-instance lock can't be checked, tofi panicked (exit code 101). It now prints
+  `tofi: ` and what failed (e.g. `tofi: cannot connect to Wayland: …`) and exits with 1.
 - **Config and theme mistakes are reported instead of silently ignored.** A file that isn't valid TOML (including a wrong type, like `size = "16"`) used to make tofi quietly use the defaults for *every* setting in it; it is still unusable, but now an error says so and where. Unknown keys (such as a misspelled name), a `--config` or theme file that doesn't exist, and invalid values (an unknown `anchor`, `mode`, `algorithm`, `cursor_style`, `[results].mode`, size or colour) are now logged; invalid values still fall back to their defaults. `"center"`, `"bar"`, `"normal"` and `"vertical"` are now accepted as values too.
 - **The drun list follows a change of language or desktop.** App names are localised and `OnlyShowIn`/`NotShowIn` depend on `XDG_CURRENT_DESKTOP`, but the cache was only refreshed when the application directories changed, so after switching `LANG` or compositor tofi kept showing the old names and apps. The cache now records both and is rebuilt when either differs.
 - **drun finds apps by their `Keywords` again**, as upstream tofi does: typing "browser" finds Firefox. The keywords were read and cached but never matched. A keyword match ranks below a name match.
@@ -31,7 +35,29 @@ libtofi-rs API change: `EntryConfig` gains a public `hint_font` field, so code t
 
 ### Changed
 
+- Release binaries are stripped of debug symbols (smaller).
+- **The `wayland` feature implies `renderer`**: the launcher draws, so `wayland` alone built
+  a window that never showed the entries.
+- **`libtofi_rs::matching::filter`**: filtering and ranking a list against the query, with
+  drun keywords ranked below names, moved from the binary into the library.
+- Dependencies updated within their versions; dependabot groups its updates into one
+  weekly pull request.
 - **`libtofi_rs::entry::EntryConfig` has a new field, `hint_font`.** Struct literals must set it or end in `..EntryConfig::default()` (default `true`).
+- **Drawing moved out of libtofi-rs into the new `tofi-rs-gui-ui` crate.** `libtofi_rs::color`
+  is now `tofi_rs_gui_ui::tokens::color`; `EntryConfig` and its themes are
+  `tofi_rs_gui_ui::tokens::look::Look` and its themes; drawing is
+  `tofi_rs_gui_ui::molecules::launcher::Launcher`, given a `Frame` to draw.
+  `libtofi_rs::entry::Entry` keeps only the state (input, cursor, results, selection) and is
+  safe to create; `libtofi_rs::renderer` and `Error::Renderer` are gone, and libtofi-rs no
+  longer links Cairo or Pango. `wayland::surface::create_surface` takes the background as
+  `[r, g, b, a]`.
+- **The Wayland connection moved out of libtofi-rs into the new `tofi-rs-wayland` crate**,
+  which libtofi-rs no longer links: `libtofi_rs::wayland` (and its `surface`, `clipboard`),
+  `shm`, `scale` and `input::keyboard` are now `tofi_rs_wayland`'s, and libtofi-rs's
+  `wayland`, `renderer` and `clipboard` features and `Error::Wayland` are gone. The
+  connection no longer edits the entry: it queues key presses and pasted text as
+  `tofi_rs_wayland::Event`s (`WaylandState::take_events`), and `handle_keypress` is
+  `press`, which only queues the key.
 
 ### Deprecated
 

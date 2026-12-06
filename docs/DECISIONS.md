@@ -1,0 +1,138 @@
+# Decisions
+
+Why tofi-rs is the way it is. One entry per decision: dependencies above all
+(ARCHITECTURE.md §10.2), but also layouts, formats and trade-offs a newcomer would
+question. Newest last. When a decision is reversed, add a new entry and point the old one
+to it; don't delete history.
+
+Format:
+
+```markdown
+## <YYYY-MM-DD> <short title>
+
+**Decision**: <what>. **Why**: <the reason, the constraint>. **Alternatives**: <what else
+was considered, and why not>. **Cost**: <weight, binary size, lock-in>, if any.
+```
+
+---
+
+## 2026-12-05 The target architecture, from the rust template
+
+### Layers and crate rules
+
+**Decision** (the user, through the QA selector): tofi-rs follows the rust template's
+layers (ARCHITECTURE.md §1.1): `libtofi-rs` holds the domain and the use cases together
+(one frontend shares them, so a separate use-case crate would add nothing yet); the look
+is the design system `tofi-rs-gui-ui`; the Wayland connection is the platform crate
+`tofi-rs-wayland`. The crate rules are [CRATES.md](CRATES.md), checked by the template's
+`scripts/check_crates.py`; the crates stay at the repository root and keep their names.
+**Why**: the frontends only read input and draw, so behaviour is the same everywhere and
+tested without a UI; the compiler enforces the boundaries. **Alternatives**: moving every
+crate into `crates/` (path churn for CI and packaging), a use-case crate in every
+repository (busywork for one frontend). **Cost**: the refactor in ARCHITECTURE.md §0.
+
+### UI: design system, screens as state + view model + view
+
+**Decision** (the user): the UI's look lives in its own design system crate (tokens, atoms,
+molecules; plain values, no domain), and each screen is state, a pure view model and a pure
+view; widgets are props and render (ARCHITECTURE.md §4.1). **Why**: what a screen says is
+tested without a terminal, its layout from a view model built by hand; the look is set in
+one place. **Alternatives**: a design-system module inside the frontend (nothing stops
+domain types leaking in), draw functions reading state directly (every test through the
+screen).
+
+### The Wayland connection in a platform crate
+
+**Decision** (the user): the Wayland connection, surfaces, buffers, outputs and input are
+`tofi-rs-wayland`, a library of their own: neither in the headless `libtofi-rs` nor in the binary
+(ARCHITECTURE.md §4.1). **Why**: the domain stays testable without a compositor, and the
+protocol plumbing, the look and the screens change and are tested apart. **Alternatives**:
+Wayland in the library (not headless), or in the binary (protocol, look and screens mixed).
+
+### Fakes at ports, no mock library
+
+**Decision**: what tests can't use for real (time, input, a terminal, a service) sits behind
+a port with a hand-written fake (ARCHITECTURE.md §7.7). **Why**: mocks pin how code works
+inside and break on every refactor; fakes are asserted on results.
+
+### Questions through the QA selector, up front
+
+**Decision** (the user): agents ask every open question before a job, in the question
+selector, each option with its pros and cons, the recommended one first (AGENTS.md rule
+9); a point enters the docs only once agreed there (rule 12). **Why**: the user decides
+what matters once, with the trade-offs in view, instead of finding a guess in the code.
+
+### Dependabot: one grouped pull request
+
+**Decision** (the user): dependabot groups every Cargo update, majors included, into one
+weekly pull request, and every GitHub Actions update into another. **Why**: one pull
+request a week to review, and the lockfile moves as a whole. **Alternatives**: majors in
+pull requests of their own (more pull requests). **Cost**: a major that breaks the build
+holds the whole group until it's fixed in that pull request.
+
+### Workspace lints; `unsafe` denied, not forbidden
+
+**Decision** (2026-12-06): the workspace warns on `missing_docs` and denies `unsafe_code`,
+replacing the `#![deny(unsafe_code)]` each module repeated. Unsafe code is allowed, with
+its reason, where it has no safe form: mapping the shared-memory pool (`shm`), Cairo
+drawing into that memory through a raw pointer (`renderer`, `entry` and entry's tests),
+and the drun tests that set environment variables. **Why**: one place for the lints every
+crate follows; `forbid` cannot be lifted where the platform needs it. **Alternatives**: no
+workspace lint for unsafe code (nothing stops it spreading).
+
+### The design system takes the drawing; libtofi-rs keeps the state
+
+**Decision** (2026-12-06): `tofi-rs-gui-ui` owns everything drawn: colours and the look
+(`tokens`), the double-buffered canvas over the shared-memory buffer, the frame and its
+clip (`atoms`), and the launcher drawn from a `Frame` of plain values (`molecules`), which
+returns how many results fit, for paging. libtofi-rs's `Entry` keeps the state (input,
+cursor, results, selection, paging) until the launcher screen takes it (step 1.5). The
+crate's `renderer` feature gates Cairo and Pango, so the tokens, which the config and theme
+need, build without them. The caller passes the logical size, so the design system needs
+no scale arithmetic of the platform's. libtofi-rs's unused `renderer` module is removed
+rather than moved: the canvas replaces it. `tofi-rs-gui-ui` is not published, like the
+binary that uses it; libtofi-rs's published API loses its drawing (CHANGELOG). **Why**: the
+design system may depend on no workspace crate (CRATES.md), and the screen, not the
+design system, owns state. **Alternatives**: moving `Entry` whole (state and drawing in
+the design system, against its rules); a gui-ui with no feature (the minimal build would
+link Cairo).
+
+### The platform reports keys; the frontend decides what they do
+
+**Decision** (2026-12-06): `tofi-rs-wayland` keeps the connection's state only (globals,
+outputs, the surface and its buffers, keyboard and repeat, clipboard, the compositor's
+close). A key press is queued as `Event::Key` (modifiers, evdev code, character), pasted
+text as `Event::Paste` and `Event::PasteEnd`; tofi takes them after each dispatch, read of
+the clipboard and repeat tick, in that order, and applies them to its launcher state
+(`app/launch`, the screen in step 1.5), which asks the platform to start a paste when
+Ctrl+V is pressed. The entry, the drun entries and the redraw, submit and close flags left
+`WaylandState`. The evdev codes the keysym mapping returns are listed again in
+`tofi_rs_wayland::evdev`: they are the kernel's fixed numbers, and neither crate may depend
+on the other. libtofi-rs's `wayland`, `renderer` and `clipboard` features went with the
+code they gated. **Why**: the platform knows no entries (CRATES.md), and the state belongs
+to the screen. **Alternatives**: the platform calling back into the frontend for each key
+(a dependency the wrong way, or a trait object in the dispatch); a shared crate for the
+key codes (a crate for 27 constants).
+
+### The launcher as a screen over two ports
+
+**Decision** (2026-12-06): tofi's one screen, `screens/launcher`, holds the state (the
+entry, every entry and its keywords, the query last filtered for, the drun entries, the
+flags) and decides what was chosen (`Choice`: typed text, a result, or an app);
+`keys/` applies the platform's events, `view_model/` gives the design system its `Frame`,
+and `view/` draws it through a `Painter` port. `ui::run` loops over a `Platform` port
+(wait for events, closed, begin a paste, present) until a choice or a cancel; `app` has the
+real ports and carries the choice out (print, launch, history). The loop keeps the old
+order: events, close, submit, then filter and draw. Start-up failures that panicked are
+`RunError`s, printed with exit code 1. The `wayland` feature implies `renderer`, since a
+launcher that doesn't draw has nothing to show. The query filter, a matching rule, moved to
+`libtofi_rs::matching::filter`. **Why**: the template's GUI architecture (§4.1, §7.8): the
+loop and the screen are tested with fakes, without a compositor. **Alternatives**: keeping
+`wayland` without `renderer` (every cfg doubled, for a build that shows an empty window);
+a panic hook to print the message (it would still exit 101).
+
+Since 1.4, events the compositor sends while the window is set up (before the first
+frame) are queued and applied once the loop starts, instead of being dropped; keyboard
+focus normally arrives after that frame, so nothing changes in practice. Enter and a key in
+the same batch still choose from the list as last drawn, as before.
+
