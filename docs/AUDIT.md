@@ -132,3 +132,17 @@ LLVM_COV=/usr/bin/llvm-cov LLVM_PROFDATA=/usr/bin/llvm-profdata \
 Then compare with upstream for anything new, and check by hand on a real
 session: HiDPI percentages, `scale = false`, drun keywords, and that
 `tofi --mode dmenu` prints only the selection.
+
+## 9. Audit pass after the architecture refactor (2026-12-07)
+
+Covers what the refactor wrote or moved (tofi-rs-gui-ui, the Wayland crate's event queue, the
+launcher screen and the loop over its ports) and what it noted for the audit. Gates green at
+the three feature levels (441, 551 and 557 tests); `scripts/stress.sh 20`: 20 × 7 binaries,
+0 failures; coverage 87.91 % of lines.
+
+| Finding | Severity | Status |
+| ------- | -------- | ------ |
+| Keys and Enter arriving in one batch (fast typing, a slow draw) chose from the list as last drawn: "gi⏎" launched the first entry instead of gimp. Enter now chooses from what was typed before it. | medium | Fixed (a308cd5) |
+| `libtofi_rs::noop`, a placeholder, was still public and called once for nothing. The call is gone; the function is deprecated (removing it needs a major version). | low | Fixed (098628e) |
+| CI's deny workflow checked licenses only; the gates check everything. The change went into 098628e by mistake. | low | Fixed (098628e) |
+| The run mode's `$PATH` scan lives in the binary's `app` layer, not in the screens or `ui`, which only read input and draw. | — | Accepted |
