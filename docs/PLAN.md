@@ -73,7 +73,7 @@ libtofi-rs.
       with keys as events. Done when the live screens and outputs are identical (ace5d01).
 - [x] 1.5 tofi: the loop with its ports, `screens/launcher` as state + view model + view,
       the start-up. Done when the live screens and outputs are identical.
-- [ ] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
+- [x] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
       Migration pending emptied.
 
 ## Progress
@@ -94,10 +94,13 @@ libtofi-rs.
   the drun entries and the flags. libtofi-rs is headless (no Wayland, no Cairo). A live
   test for Ctrl+V pasting (wl-copy), passing before and after, failing with the paste
   disabled. Render goldens (704) and live goldens (105) identical.
-- 1.5: `screens/launcher` (state with the filter and the choice; `keys/`; `view_model/`;
+- 1.5 4b0603d: `screens/launcher` (state with the filter and the choice; `keys/`; `view_model/`;
   `view/` with the `Painter` port), `ui` (the loop over the `Platform` port), `testing`
   (a scripted platform, a recording painter); `app` split into `entries/`, `look/`,
   `platform/`, `painter/`, `submit/`; `main` slim; start-up failures end with a message and
   exit code 1 instead of a panic; the query filter moved to `libtofi_rs::matching::filter`;
   `wayland` implies `renderer`. New tests: ui 6, screen 6, view 1, view model 1, entries 2,
   error 2. Render (704) and live (105) goldens identical.
+- 1.6: `scripts/` from the template (gates.sh, check_crates.py, stress.sh, coverage.sh,
+  measure.py); the crates job in CI; release binaries stripped; §0's Migration pending
+  emptied; AGENTS.md's commands.

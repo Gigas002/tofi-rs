@@ -4,11 +4,10 @@ Every crate of tofi-rs, what it may depend on and what it owns. **This structure
 rule**: a change to it needs a reason, the user's agreement, and lands here first. The
 template's `scripts/check_crates.py` (the `crates` gate) checks every manifest against the
 table and the diagram below. The layers and why they exist are in
-[ARCHITECTURE.md](ARCHITECTURE.md) §1 and §14; what the code doesn't follow yet is in its
-§0, "Migration pending".
+[ARCHITECTURE.md](ARCHITECTURE.md) §1 and §14; how they map onto this repository, its §0.
 
-The crates sit at the repository root, each in the folder of its name (planned ones
-included), not in `crates/`.
+The crates sit at the repository root, each in the folder of its name, not in
+`crates/`.
 
 ## The graph
 
@@ -65,7 +64,7 @@ flowchart TD
 | `libtofi-rs` | Domain and use cases | Entries from dmenu input and desktop files (drun), matching, the string table, Unicode handling, editing the input, the single-instance lock; headless | Wayland, drawing |
 | `tofi-rs-wayland` | Platform (Wayland) | The Wayland connection: layer-shell surface, shared-memory buffers, scaling, keyboard input as plain events | matching, the look |
 | `tofi-rs-gui-ui` | Design system | The look: tokens (colours, fonts), atoms and molecules (prompt, input, a result row) drawn on a canvas it is given | domain types, the Wayland connection |
-| `tofi-rs` | Frontend | The binary: cli, config, settings, logger, history, the loop, the launcher's screen (state, view model, view) and its widgets | matching rules, protocol code |
+| `tofi-rs` | Frontend | The binary: cli, config, settings, logger, history, the loop, the launcher's screen (state, view model, view) | matching rules, protocol code |
 
 **Headless first**: everything tofi-rs does runs without a UI, so every frontend and the
 tests share it and behave the same; a frontend only reads input and draws.

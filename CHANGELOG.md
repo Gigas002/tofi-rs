@@ -35,6 +35,7 @@ libtofi-rs API change: `EntryConfig` gains a public `hint_font` field, so code t
 
 ### Changed
 
+- Release binaries are stripped of debug symbols (smaller).
 - **The `wayland` feature implies `renderer`**: the launcher draws, so `wayland` alone built
   a window that never showed the entries.
 - **`libtofi_rs::matching::filter`**: filtering and ranking a list against the query, with

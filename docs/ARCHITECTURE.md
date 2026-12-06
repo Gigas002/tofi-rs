@@ -4,27 +4,19 @@ How tofi-rs is structured, and what must hold before any change is committed. Th
 rules, not suggestions: "must" means a reviewer (or an audit) treats a violation as a
 defect. When a rule doesn't fit, change this document in the same commit and record why in
 [`DECISIONS.md`](DECISIONS.md). The rules come from the rust template; §0 says how they map
-onto this repository, and what doesn't follow them yet.
+onto this repository.
 
 ## 0. This repository
 
-| Crate | Layer | Status | Owns |
-| ----- | ----- | ------ | ---- |
-| `libtofi-rs` | Domain and use cases | exists | Entries from dmenu input and desktop files (drun), matching, the string table, Unicode handling, editing the input, the single-instance lock; headless |
-| `tofi-rs-wayland` | Platform (Wayland) | exists | The Wayland connection: layer-shell surface, shared-memory buffers, scaling, keyboard input as plain events |
-| `tofi-rs-gui-ui` | Design system | exists | The look: tokens (colours, fonts), atoms and molecules (prompt, input, a result row) drawn on a canvas it is given |
-| `tofi-rs` | Frontend | exists | The binary: cli, config, settings, logger, history, the loop, the launcher's screen (state, view model, view) and its widgets |
+| Crate | Layer | Owns |
+| ----- | ----- | ---- |
+| `libtofi-rs` | Domain and use cases | Entries from dmenu input and desktop files (drun), matching, the string table, Unicode handling, editing the input, the single-instance lock; headless |
+| `tofi-rs-wayland` | Platform (Wayland) | The Wayland connection: layer-shell surface, shared-memory buffers, scaling, keyboard input as plain events |
+| `tofi-rs-gui-ui` | Design system | The look: tokens (colours, fonts), atoms and molecules (prompt, input, a result row) drawn on a canvas it is given |
+| `tofi-rs` | Frontend | The binary: cli, config, settings, logger, history, the loop, the launcher's screen (state, view model, view) |
 
 What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit at the
 repository root, not in `crates/` (§2).
-
-### Migration pending
-
-The code predates these rules; the refactor that brings it here comes next (the user,
-2026-12-05). Until it lands, this is what differs. Nothing here excuses new code from a rule:
-new code follows the rules, and a change that touches an item below moves it toward them.
-
-- **Tooling** from the template: `scripts/gates.sh` (with the `crates` gate, `scripts/check_crates.py`), `stress.sh`, `coverage.sh` and `measure.py`. Until then, the commands in AGENTS.md.
 
 ---
 

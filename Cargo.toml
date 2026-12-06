@@ -11,3 +11,6 @@ repository = "https://github.com/Gigas002/tofi-rs"
 [workspace.lints.rust]
 missing_docs = "warn"
 unsafe_code = "deny"
+
+[profile.release]
+strip = true
