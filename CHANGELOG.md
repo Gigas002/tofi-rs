@@ -34,6 +34,14 @@ libtofi-rs API change: `EntryConfig` gains a public `hint_font` field, so code t
 - Dependencies updated within their versions; dependabot groups its updates into one
   weekly pull request.
 - **`libtofi_rs::entry::EntryConfig` has a new field, `hint_font`.** Struct literals must set it or end in `..EntryConfig::default()` (default `true`).
+- **Drawing moved out of libtofi-rs into the new `tofi-rs-gui-ui` crate.** `libtofi_rs::color`
+  is now `tofi_rs_gui_ui::tokens::color`; `EntryConfig` and its themes are
+  `tofi_rs_gui_ui::tokens::look::Look` and its themes; drawing is
+  `tofi_rs_gui_ui::molecules::launcher::Launcher`, given a `Frame` to draw.
+  `libtofi_rs::entry::Entry` keeps only the state (input, cursor, results, selection) and is
+  safe to create; `libtofi_rs::renderer` and `Error::Renderer` are gone, and libtofi-rs no
+  longer links Cairo or Pango. `wayland::surface::create_surface` takes the background as
+  `[r, g, b, a]`.
 
 ### Deprecated
 

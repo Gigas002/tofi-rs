@@ -10,9 +10,9 @@ onto this repository, and what doesn't follow them yet.
 
 | Crate | Layer | Status | Owns |
 | ----- | ----- | ------ | ---- |
-| `libtofi-rs` | Domain and use cases | exists | Entries from dmenu input and desktop files (drun), matching, the string table, Unicode handling; headless |
-| `tofi-rs-wayland` | Platform (Wayland) | planned | The Wayland connection: layer-shell surface, shared-memory buffers, scaling, keyboard input as plain events (today `libtofi/src/wayland`, `shm/`, `input/`, `lock/`) |
-| `tofi-rs-gui-ui` | Design system | planned | The look: tokens (colours, fonts), atoms and molecules (prompt, input, a result row) drawn on a canvas it is given (today `libtofi/src/renderer`, `color/`) |
+| `libtofi-rs` | Domain and use cases | exists | Entries from dmenu input and desktop files (drun), matching, the string table, Unicode handling, editing the input, the single-instance lock; headless |
+| `tofi-rs-wayland` | Platform (Wayland) | planned | The Wayland connection: layer-shell surface, shared-memory buffers, scaling, keyboard input as plain events (today `libtofi/src/wayland`, `shm/`, `input/keyboard.rs`) |
+| `tofi-rs-gui-ui` | Design system | exists | The look: tokens (colours, fonts), atoms and molecules (prompt, input, a result row) drawn on a canvas it is given |
 | `tofi-rs` | Frontend | exists | The binary: cli, config, settings, logger, history, the loop, the launcher's screen (state, view model, view) and its widgets |
 
 What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit at the
@@ -24,11 +24,8 @@ The code predates these rules; the refactor that brings it here comes next (the 
 2026-12-05). Until it lands, this is what differs. Nothing here excuses new code from a rule:
 new code follows the rules, and a change that touches an item below moves it toward them.
 
-- **New crates** to create: `tofi-rs-gui-ui`, `tofi-rs-wayland`.
+- **New crates** to create: `tofi-rs-wayland`.
 - **Manifests against [CRATES.md](CRATES.md)** (`check_crates.py`, run 2026-12-05 on the code as it was):
-  - `libtofi-rs` depends on `cairo-rs`, restricted to other crates
-  - `libtofi-rs` depends on `pango`, restricted to other crates
-  - `libtofi-rs` depends on `pangocairo`, restricted to other crates
   - `libtofi-rs` depends on `wayland-client`, restricted to other crates
   - `libtofi-rs` depends on `wayland-protocols`, restricted to other crates
   - `libtofi-rs` depends on `wayland-protocols-wlr`, restricted to other crates

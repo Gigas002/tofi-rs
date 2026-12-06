@@ -160,7 +160,7 @@ where
 
     /// Raw pointer to the start of the entire pool (both frames contiguous).
     ///
-    /// Used by [`crate::entry::Entry::new`] which creates two Cairo surfaces
+    /// The design system's canvas creates two Cairo surfaces
     /// from consecutive halves of this mapping.
     ///
     /// # Safety

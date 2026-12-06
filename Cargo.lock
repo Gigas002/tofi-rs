@@ -415,9 +415,6 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 name = "libtofi-rs"
 version = "1.2.0"
 dependencies = [
- "cairo-rs",
- "pango",
- "pangocairo",
  "rustix",
  "tempfile",
  "thiserror",
@@ -802,12 +799,24 @@ dependencies = [
  "serde",
  "serde_ignored",
  "tempfile",
+ "tofi-rs-gui-ui",
  "toml",
  "tracing",
  "tracing-subscriber",
  "wayland-client",
  "wayland-protocols-misc",
  "xkbcommon",
+]
+
+[[package]]
+name = "tofi-rs-gui-ui"
+version = "1.2.0"
+dependencies = [
+ "cairo-rs",
+ "pango",
+ "pangocairo",
+ "thiserror",
+ "tracing",
 ]
 
 [[package]]

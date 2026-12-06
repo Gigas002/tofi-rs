@@ -5,8 +5,8 @@
 
 use std::path::{Path, PathBuf};
 
-use libtofi_rs::color::Color;
 use serde::Deserialize;
+use tofi_rs_gui_ui::tokens::color::Color;
 
 // ── Resolved visual types (used in Settings) ──────────────────────────────────
 

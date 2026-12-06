@@ -1,8 +1,8 @@
 # libtofi-rs
 
 tofi-rs's library: what the launcher shows and how it matches, without a window. The
-`tofi` binary builds on it; for now it also holds the Wayland connection and the drawing,
-which move to their own crates (`docs/PLAN.md`).
+`tofi` binary builds on it; for now it also holds the Wayland connection, which moves to
+its own crate (`docs/PLAN.md`). Drawing is `tofi-rs-gui-ui`'s.
 
 May depend on: no workspace crate ([docs/CRATES.md](../docs/CRATES.md)).
 
@@ -15,8 +15,7 @@ May depend on: no workspace crate ([docs/CRATES.md](../docs/CRATES.md)).
 | `unicode` | Normalization and case folding |
 | `input` | Editing the input, and which key does what |
 | `lock` | The single-instance lock |
-| `color` | `#RRGGBB[AA]` colours |
 | `scale` | Fractional-scale arithmetic |
-| `entry`, `renderer` | Drawing the launcher (feature `renderer`) |
+| `entry` | The launcher's state: input, cursor, results, selection and paging |
 | `wayland`, `shm` | The connection, the surface and its buffers (feature `wayland`) |
 | `error` | `Error`: what the library can fail with |

@@ -1,4 +1,4 @@
-//! Pango/Cairo drawing backend for [`super::Entry`].
+//! Pango drawing of the launcher's text, for [`super::Launcher`].
 //!
 //! Implements: prompt, input field (with cursor), result list, selection
 //! highlight.  All drawing uses **logical** pixel coordinates (the Cairo
@@ -9,15 +9,16 @@ use std::f64;
 use cairo::Context;
 use pango::{FontDescription, prelude::FontExt};
 
+use crate::atoms::frame::rounded_rectangle;
+use crate::tokens::color::Color;
+use crate::tokens::look::{CursorStyle, Look, ResolvedCursorTheme, ResolvedTextTheme};
 use crate::{Error, Result};
 
-use super::{
-    CursorStyle, Entry, EntryConfig, ResolvedCursorTheme, ResolvedTextTheme, rounded_rectangle,
-};
+use super::{Frame, Launcher};
 
 // ── PangoBackend ──────────────────────────────────────────────────────────────
 
-/// Pango state held by [`Entry`] for the lifetime of the widget.
+/// Pango state held by [`Launcher`] for its whole life.
 pub struct PangoBackend {
     /// Kept alive as a lifetime anchor for the layout (GObject refcount);
     /// read only by tests.
@@ -32,16 +33,15 @@ impl PangoBackend {
     /// Returns `(PangoBackend, ResolvedCursorTheme)`.
     pub(crate) fn init(
         cr: &Context,
-        config: &EntryConfig,
+        config: &Look,
         resolved_input: &ResolvedTextTheme,
-        _default_fg: crate::color::Color,
-        default_bg: crate::color::Color,
+        default_bg: Color,
     ) -> Result<(Self, ResolvedCursorTheme)> {
         let context = pangocairo::functions::create_context(cr);
         if !config.hint_font {
             // Leave hinting to fontconfig unless asked to turn it off.
             let mut options = cairo::FontOptions::new()
-                .map_err(|e| Error::Renderer(format!("font options: {e}")))?;
+                .map_err(|e| Error::Cairo(format!("font options: {e}")))?;
             options.set_hint_style(cairo::HintStyle::None);
             options.set_hint_metrics(cairo::HintMetrics::Off);
             pangocairo::functions::context_set_font_options(&context, Some(&options));
@@ -69,7 +69,7 @@ impl PangoBackend {
         // Measure font metrics for cursor sizing.
         let font = context
             .load_font(&font_desc)
-            .ok_or_else(|| Error::Renderer("Pango: failed to load font".into()))?;
+            .ok_or_else(|| Error::Cairo("Pango: failed to load font".into()))?;
         let metrics = font.metrics(None);
 
         // em_width: try HarfBuzz glyph advance for 'm'; fall back to
@@ -132,11 +132,10 @@ struct ClipRect {
 
 /// Render all text elements into `cr`.
 ///
-/// Called by [`Entry::pango_update`] with the current back-buffer context.
-pub(crate) fn update(cr: &Context, entry: &mut Entry) {
-    // Clone layout (GObject refcount) to avoid a split-borrow conflict with
-    // the later `&mut entry` access for `num_results_drawn`.
-    let layout = entry.pango.layout.clone();
+/// Called by [`Launcher`] with the context of the frame drawn next; returns how many
+/// results were drawn.
+pub(crate) fn update(cr: &Context, launcher: &Launcher, frame: &Frame<'_>) -> usize {
+    let layout = launcher.pango.layout.clone();
 
     cr.save().unwrap_or_default();
 
@@ -145,17 +144,17 @@ pub(crate) fn update(cr: &Context, entry: &mut Entry) {
     let mut logical = pango::Rectangle::new(0, 0, 0, 0);
 
     let clip = ClipRect {
-        x: entry.clip_x,
-        y: entry.clip_y,
-        width: entry.clip_width,
-        height: entry.clip_height,
+        x: launcher.clip.x,
+        y: launcher.clip.y,
+        width: launcher.clip.width,
+        height: launcher.clip.height,
     };
 
     render_text_themed(
         cr,
         &layout,
-        &entry.config.prompt_text.clone(),
-        &entry.resolved_prompt_theme,
+        &launcher.look.prompt_text.clone(),
+        &launcher.resolved_prompt_theme,
         clip,
         &mut ink,
         &mut logical,
@@ -164,14 +163,14 @@ pub(crate) fn update(cr: &Context, entry: &mut Entry) {
     // Advance past prompt.
     // logical comes from pixel_extents() — already in device pixels, no SCALE division.
     let prompt_adv = (logical.width() + logical.x()) as f64;
-    cr.translate(prompt_adv + entry.config.prompt_padding as f64, 0.0);
+    cr.translate(prompt_adv + launcher.look.prompt_padding as f64, 0.0);
 
     // ── Input field ──────────────────────────────────────────────────────────
-    if entry.input.is_empty() {
+    if frame.input.is_empty() {
         // Show placeholder.
-        let placeholder = entry.config.placeholder_text.clone();
-        let placeholder_theme = entry.resolved_placeholder_theme;
-        let cursor = entry.resolved_cursor;
+        let placeholder = launcher.look.placeholder_text.clone();
+        let placeholder_theme = launcher.resolved_placeholder_theme;
+        let cursor = launcher.resolved_cursor;
         render_input(
             cr,
             &layout,
@@ -183,14 +182,14 @@ pub(crate) fn update(cr: &Context, entry: &mut Entry) {
             &mut ink,
             &mut logical,
         );
-    } else if entry.config.hide_input {
+    } else if launcher.look.hide_input {
         // Replace each character with the hidden character.
-        let hidden_char = entry.config.hidden_character.clone();
-        let n_chars = entry.input.chars().count();
+        let hidden_char = launcher.look.hidden_character.clone();
+        let n_chars = frame.input.chars().count();
         let hidden: String = hidden_char.repeat(n_chars);
-        let input_theme = entry.resolved_input_theme;
-        let cursor_pos = entry.cursor_position;
-        let cursor = entry.resolved_cursor;
+        let input_theme = launcher.resolved_input_theme;
+        let cursor_pos = frame.cursor_position;
+        let cursor = launcher.resolved_cursor;
         render_input(
             cr,
             &layout,
@@ -203,11 +202,11 @@ pub(crate) fn update(cr: &Context, entry: &mut Entry) {
             &mut logical,
         );
     } else {
-        let input_str = entry.input.clone();
+        let input_str = frame.input.to_owned();
         let n_chars = input_str.chars().count();
-        let input_theme = entry.resolved_input_theme;
-        let cursor_pos = entry.cursor_position;
-        let cursor = entry.resolved_cursor;
+        let input_theme = launcher.resolved_input_theme;
+        let cursor_pos = frame.cursor_position;
+        let cursor = launcher.resolved_cursor;
         render_input(
             cr,
             &layout,
@@ -223,40 +222,39 @@ pub(crate) fn update(cr: &Context, entry: &mut Entry) {
 
     // Enforce minimum input width (horizontal mode).
     // input_width is in logical pixels; logical.width() from pixel_extents() is also pixels.
-    let min_w = entry.config.input_width as i32;
+    let min_w = launcher.look.input_width as i32;
     if logical.width() < min_w {
         logical.set_width(min_w);
     }
 
     // ── Result list ──────────────────────────────────────────────────────────
-    let fg = entry.config.foreground_color;
+    let fg = launcher.look.foreground_color;
     cr.set_source_rgba(fg.r as f64, fg.g as f64, fg.b as f64, fg.a as f64);
 
-    let num_results_cap = if entry.config.num_results == 0 {
-        entry.results.len()
+    let num_results_cap = if launcher.look.num_results == 0 {
+        frame.results.len()
     } else {
-        entry.config.num_results as usize
+        launcher.look.num_results as usize
     };
 
-    let horizontal = entry.config.horizontal;
-    let result_spacing = entry.config.result_spacing as f64;
-    let first = entry.first_result;
-    let selection = entry.selection;
+    let horizontal = launcher.look.horizontal;
+    let result_spacing = launcher.look.result_spacing as f64;
+    let first = frame.first_result;
+    let selection = frame.selection;
     let clip = ClipRect {
-        x: entry.clip_x,
-        y: entry.clip_y,
-        width: entry.clip_width,
-        height: entry.clip_height,
+        x: launcher.clip.x,
+        y: launcher.clip.y,
+        width: launcher.clip.width,
+        height: launcher.clip.height,
     };
-    let selection_highlight_color = entry.config.selection_highlight_color;
-    let num_results_fixed = entry.config.num_results;
+    let selection_highlight_color = launcher.look.selection_highlight_color;
+    let num_results_fixed = launcher.look.num_results;
 
-    // We need owned copies to avoid borrow issues with &mut entry below.
-    let results: Vec<String> = entry.results.clone();
-    let default_result_theme = entry.resolved_default_result_theme;
-    let alternate_result_theme = entry.resolved_alternate_result_theme;
-    let sel_theme = entry.resolved_selection_theme;
-    let input_str = entry.input.clone();
+    let results = frame.results;
+    let default_result_theme = launcher.resolved_default_result_theme;
+    let alternate_result_theme = launcher.resolved_alternate_result_theme;
+    let sel_theme = launcher.resolved_selection_theme;
+    let input_str = frame.input.to_owned();
 
     let mut i = 0usize;
     while i < num_results_cap {
@@ -296,9 +294,8 @@ pub(crate) fn update(cr: &Context, entry: &mut Entry) {
             } else if !horizontal {
                 let h_px = logical.height() as f64;
                 if size_overflows(cr, clip, false, 0.0, h_px) {
-                    entry.num_results_drawn = i;
                     cr.restore().unwrap_or_default();
-                    return;
+                    return i;
                 }
                 render_text_themed(cr, &layout, str, theme, clip, &mut ink, &mut logical);
             } else {
@@ -308,10 +305,9 @@ pub(crate) fn update(cr: &Context, entry: &mut Entry) {
                 let group = cr.pop_group().unwrap();
                 let w_px = logical.width() as f64;
                 if size_overflows(cr, clip, true, w_px, 0.0) {
-                    entry.num_results_drawn = i;
                     // Discard the group — do not paint.
                     cr.restore().unwrap_or_default();
-                    return;
+                    return i;
                 }
                 cr.save().unwrap_or_default();
                 cr.set_source(&group).unwrap_or_default();
@@ -335,10 +331,10 @@ pub(crate) fn update(cr: &Context, entry: &mut Entry) {
         i += 1;
     }
 
-    entry.num_results_drawn = i;
     tracing::debug!("pango_backend::update drew {} results", i);
 
     cr.restore().unwrap_or_default();
+    i
 }
 
 // ── render_text_themed ────────────────────────────────────────────────────────
@@ -564,7 +560,7 @@ fn render_selected_result(
     text: &str,
     input: &str,
     sel_theme: &ResolvedTextTheme,
-    highlight_color: crate::color::Color,
+    highlight_color: Color,
     ink: &mut pango::Rectangle,
     logical: &mut pango::Rectangle,
 ) {
@@ -585,7 +581,7 @@ fn render_selected_result(
         let mut first_segment = true;
 
         // Draw each segment (pre-match, match, post-match).
-        let segments: Vec<(&str, crate::color::Color)> = match match_info {
+        let segments: Vec<(&str, Color)> = match match_info {
             None => vec![(text, sel_theme.foreground_color)],
             Some((pre_end, match_end)) => {
                 let mut segs = Vec::new();
@@ -683,7 +679,7 @@ fn size_overflows(
 ///
 /// Returns `Some((pre_end_byte, match_end_byte))` when `needle` is found in
 /// `haystack`, where both values are byte offsets.
-pub(super) fn find_match_position(haystack: &str, needle: &str) -> Option<(usize, usize)> {
+pub(crate) fn find_match_position(haystack: &str, needle: &str) -> Option<(usize, usize)> {
     if needle.is_empty() {
         return None;
     }
@@ -692,3 +688,6 @@ pub(super) fn find_match_position(haystack: &str, needle: &str) -> Option<(usize
     let pos = hay_lower.find(&need_lower)?;
     Some((pos, pos + needle.len()))
 }
+
+#[cfg(test)]
+mod tests;

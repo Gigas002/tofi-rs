@@ -80,3 +80,20 @@ and the drun tests that set environment variables. **Why**: one place for the li
 crate follows; `forbid` cannot be lifted where the platform needs it. **Alternatives**: no
 workspace lint for unsafe code (nothing stops it spreading).
 
+### The design system takes the drawing; libtofi-rs keeps the state
+
+**Decision** (2026-12-06): `tofi-rs-gui-ui` owns everything drawn: colours and the look
+(`tokens`), the double-buffered canvas over the shared-memory buffer, the frame and its
+clip (`atoms`), and the launcher drawn from a `Frame` of plain values (`molecules`), which
+returns how many results fit, for paging. libtofi-rs's `Entry` keeps the state (input,
+cursor, results, selection, paging) until the launcher screen takes it (step 1.5). The
+crate's `renderer` feature gates Cairo and Pango, so the tokens, which the config and theme
+need, build without them. The caller passes the logical size, so the design system needs
+no scale arithmetic of the platform's. libtofi-rs's unused `renderer` module is removed
+rather than moved: the canvas replaces it. `tofi-rs-gui-ui` is not published, like the
+binary that uses it; libtofi-rs's published API loses its drawing (CHANGELOG). **Why**: the
+design system may depend on no workspace crate (CRATES.md), and the screen, not the
+design system, owns state. **Alternatives**: moving `Entry` whole (state and drawing in
+the design system, against its rules); a gui-ui with no feature (the minimal build would
+link Cairo).
+

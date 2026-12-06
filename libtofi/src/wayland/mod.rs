@@ -944,10 +944,7 @@ pub fn handle_keypress(state: &mut WaylandState, keycode: u32) {
         {
             #[cfg(feature = "renderer")]
             if let Some(entry) = state.entry.as_mut() {
-                if entry.config.cursor_theme.show
-                    && entry.selection == 0
-                    && entry.cursor_position > 0
-                {
+                if entry.show_cursor && entry.selection == 0 && entry.cursor_position > 0 {
                     entry.cursor_position -= 1;
                 } else {
                     entry.select_prev();
@@ -959,7 +956,7 @@ pub fn handle_keypress(state: &mut WaylandState, keycode: u32) {
             #[cfg(feature = "renderer")]
             if let Some(entry) = state.entry.as_mut() {
                 let n_chars = entry.input.chars().count();
-                if entry.config.cursor_theme.show && entry.cursor_position < n_chars {
+                if entry.show_cursor && entry.cursor_position < n_chars {
                     entry.cursor_position += 1;
                 } else {
                     entry.select_next();

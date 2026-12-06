@@ -83,25 +83,31 @@ pub(super) fn launch_argv(
 }
 
 #[cfg(all(feature = "wayland", feature = "renderer"))]
-pub(crate) fn text_style_to_entry(t: &crate::theme::TextStyle) -> libtofi_rs::entry::TextTheme {
-    libtofi_rs::entry::TextTheme {
+pub(crate) fn text_style_to_entry(
+    t: &crate::theme::TextStyle,
+) -> tofi_rs_gui_ui::tokens::look::TextTheme {
+    tofi_rs_gui_ui::tokens::look::TextTheme {
         foreground_color: t.foreground_color,
         background_color: t.background_color,
-        padding: t.padding.map(|p| libtofi_rs::entry::Directional {
-            top: p.top as i32,
-            right: p.right as i32,
-            bottom: p.bottom as i32,
-            left: p.left as i32,
-        }),
+        padding: t
+            .padding
+            .map(|p| tofi_rs_gui_ui::tokens::look::Directional {
+                top: p.top as i32,
+                right: p.right as i32,
+                bottom: p.bottom as i32,
+                left: p.left as i32,
+            }),
         background_corner_radius: t.background_corner_radius,
     }
 }
 
 #[cfg(all(feature = "wayland", feature = "renderer"))]
-pub(crate) fn cursor_to_entry(c: &crate::theme::Cursor) -> libtofi_rs::entry::CursorTheme {
+pub(crate) fn cursor_to_entry(
+    c: &crate::theme::Cursor,
+) -> tofi_rs_gui_ui::tokens::look::CursorTheme {
     use crate::theme::CursorKind;
-    use libtofi_rs::entry::CursorStyle;
-    libtofi_rs::entry::CursorTheme {
+    use tofi_rs_gui_ui::tokens::look::CursorStyle;
+    tofi_rs_gui_ui::tokens::look::CursorTheme {
         color: c.color,
         text_color: c.text_color,
         style: match c.kind {

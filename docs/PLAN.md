@@ -42,8 +42,8 @@ exit codes. Logs keep their messages; their targets name the new crates.
 | libtofi-rs | `dmenu/`, `drun/`, `matching/`, `string_table/`, `unicode/` | Entries and matching |
 | libtofi-rs | `input/`, `lock/` | Editing the input, the key bindings; the single-instance lock |
 | tofi-rs-gui-ui | `tokens/` | Colours, the look (fonts, paddings, text and cursor themes) |
-| tofi-rs-gui-ui | `atoms/` | The canvas, text layout and painting |
-| tofi-rs-gui-ui | `molecules/` | The launcher painted: prompt, input, cursor, results |
+| tofi-rs-gui-ui | `canvas/`, `atoms/` | The canvas over a buffer; the frame (background, border, outline) and its clip |
+| tofi-rs-gui-ui | `molecules/` | The launcher painted: prompt, input, cursor, results (text layout with Pango) |
 | tofi-rs-wayland | `lib` | Outputs, the layer surface, scale, buffers; keys and paste as events |
 | tofi-rs | `ui/` | The loop over its ports |
 | tofi-rs | `screens/launcher/` | State (input, cursor, results, selection, paging); `keys/`; `view_model/`; `view/` |
@@ -66,8 +66,8 @@ libtofi-rs.
 ### 1. The layered architecture
 
 - [x] 1.1 Dependencies updated, dependabot grouped (85b7500).
-- [x] 1.2 Workspace lints; public items documented; module folders; crate READMEs.
-- [ ] 1.3 `tofi-rs-gui-ui`: the canvas, text and the launcher's painting on plain values.
+- [x] 1.2 Workspace lints; public items documented; module folders; crate READMEs (5d042be).
+- [x] 1.3 `tofi-rs-gui-ui`: the canvas, text and the launcher's painting on plain values.
       Done when the drawn entries are identical.
 - [ ] 1.4 `tofi-rs-wayland`: the connection, surface, buffers, keyboard and clipboard,
       with keys as events. Done when the live screens and outputs are identical.
@@ -79,6 +79,12 @@ libtofi-rs.
 ## Progress
 
 - 1.1 85b7500: lockfile only; every direct dependency was on its latest major.
-- 1.2: workspace lints (`unsafe_code` denied, allowed where Cairo draws into the
+- 1.2 5d042be: workspace lints (`unsafe_code` denied, allowed where Cairo draws into the
   shared-memory buffer and where it is mapped, and in tests that set the environment);
   every public item documented; `error` in a folder with its tests; crate READMEs.
+- 1.3: `tofi-rs-gui-ui` (tokens: colour and look; canvas; atoms: frame and clip;
+  molecules: the launcher drawn from a `Frame`), its own `renderer` feature so the minimal
+  build still has no Cairo. libtofi's `Entry` keeps only the state. The entry drawn into
+  memory for 22 looks (scales 1, 1.5, 1.75, 2; horizontal; cursor styles; text themes with
+  backgrounds and padding; hidden input; placeholder; font features), 16 states each:
+  704 frames and result counts identical before and after; the 105 live frames identical.

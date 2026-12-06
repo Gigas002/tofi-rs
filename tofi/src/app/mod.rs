@@ -10,6 +10,13 @@ mod submit_utils;
 use crate::settings::LaunchMode;
 use crate::settings::Settings;
 
+/// What draws the launcher: the design system's, with the `renderer` feature.
+#[cfg(all(feature = "wayland", feature = "renderer"))]
+type Painter = tofi_rs_gui_ui::molecules::launcher::Launcher;
+/// Nothing draws without the `renderer` feature.
+#[cfg(all(feature = "wayland", not(feature = "renderer")))]
+type Painter = ();
+
 // ── Public entry point ────────────────────────────────────────────────────────
 
 /// Run the Wayland event loop. Returns `true` on selection, `false` on cancel.
@@ -46,24 +53,29 @@ fn run_inner(settings: Settings) -> bool {
         "creating layer surface",
     );
 
-    libtofi_rs::wayland::surface::create_surface(
-        &mut state,
-        &mut event_queue,
-        &surface_cfg,
-        settings.background_color,
-    )
+    libtofi_rs::wayland::surface::create_surface(&mut state, &mut event_queue, &surface_cfg, {
+        let c = settings.background_color;
+        [c.r, c.g, c.b, c.a]
+    })
     .expect("Failed to create layer surface");
 
     #[cfg(feature = "renderer")]
-    let all_entries = {
+    let (all_entries, mut painter) = {
         let (width, height) = (surface_cfg.width, surface_cfg.height);
         init_entry(&mut state, &mut event_queue, &settings, width, height, mode)
     };
     #[cfg(not(feature = "renderer"))]
-    let all_entries: Vec<String> = Vec::new();
+    let (all_entries, mut painter): (Vec<String>, Painter) = (Vec::new(), ());
 
     let _ = libtofi_rs::wayland::Anchor::Top;
-    event_loop(&mut state, &mut event_queue, &settings, mode, all_entries)
+    event_loop(
+        &mut state,
+        &mut event_queue,
+        &settings,
+        mode,
+        all_entries,
+        &mut painter,
+    )
 }
 
 #[cfg(not(feature = "wayland"))]
@@ -81,9 +93,10 @@ fn event_loop(
     settings: &Settings,
     mode: LaunchMode,
     all_entries: Vec<String>,
+    painter: &mut Painter,
 ) -> bool {
     #[cfg(not(feature = "renderer"))]
-    let _ = all_entries;
+    let _ = (all_entries, painter);
     // The query `entry.results` was last filtered for; it starts unfiltered.
     #[cfg(feature = "renderer")]
     let mut filtered_for = String::new();
@@ -127,6 +140,7 @@ fn event_loop(
             handle_redraw(
                 state,
                 event_queue,
+                painter,
                 &all_entries,
                 &keywords,
                 &mut filtered_for,
@@ -230,6 +244,7 @@ fn on_submit(
 fn handle_redraw(
     state: &mut libtofi_rs::wayland::WaylandState,
     event_queue: &mut libtofi_rs::wayland::EventQueue<libtofi_rs::wayland::WaylandState>,
+    painter: &mut Painter,
     all_entries: &[String],
     keywords: &[String],
     filtered_for: &mut String,
@@ -243,8 +258,8 @@ fn handle_redraw(
             filtered_for.clone_from(&entry.input);
             tracing::debug!(count = entry.results.len(), "results filtered");
         }
-        entry.update();
-        entry.flush();
+        entry.num_results_drawn = painter.draw(&frame(entry));
+        painter.flush();
         libtofi_rs::wayland::surface::draw(state).expect("Failed to redraw entry");
         event_queue.flush().expect("Wayland flush after redraw");
     }
@@ -261,8 +276,9 @@ fn init_entry(
     width: u32,
     height: u32,
     mode: LaunchMode,
-) -> Vec<String> {
+) -> (Vec<String>, Painter) {
     use libtofi_rs::entry::Entry;
+    use libtofi_rs::scale::scale_apply_inverse;
 
     let (data_ptr, phys_w, phys_h, buffer_scale) = {
         let surf = state.surface.as_mut().expect("surface must exist");
@@ -278,24 +294,47 @@ fn init_entry(
         make_entry_config(settings, phys_w, phys_h)
     };
 
-    let mut entry = unsafe { Entry::new(data_ptr, phys_w, phys_h, scale_num, entry_config) }
-        .expect("Failed to create entry");
+    let mut entry = Entry {
+        show_cursor: entry_config.cursor_theme.show,
+        ..Entry::default()
+    };
+    let logical = (
+        scale_apply_inverse(phys_w, scale_num),
+        scale_apply_inverse(phys_h, scale_num),
+    );
+    // SAFETY: the SHM pool holds both frames and lives in `state` for the whole run,
+    // longer than the painter; nothing else writes to it while the painter lives.
+    let mut painter =
+        unsafe { Painter::new(data_ptr, phys_w, phys_h, scale_num, logical, entry_config) }
+            .expect("Failed to create entry");
 
     entry.results = load_mode_entries(mode, settings, state);
     let all_entries = entry.results.clone();
     tracing::debug!(count = all_entries.len(), "entries loaded");
-    entry.update();
-    entry.flush();
+    entry.num_results_drawn = painter.draw(&frame(&entry));
+    painter.flush();
 
     if let Some(surf) = state.surface.as_mut() {
-        surf.index = entry.ready_index();
+        surf.index = painter.ready_index();
     }
     libtofi_rs::wayland::surface::draw(state).expect("Failed to commit entry frame");
     event_queue.flush().expect("Wayland flush failed");
     state.entry = Some(entry);
     tracing::debug!("entry widget initialized");
 
-    all_entries
+    (all_entries, painter)
+}
+
+/// What `entry` shows, for the painter.
+#[cfg(all(feature = "wayland", feature = "renderer"))]
+fn frame(entry: &libtofi_rs::entry::Entry) -> tofi_rs_gui_ui::molecules::launcher::Frame<'_> {
+    tofi_rs_gui_ui::molecules::launcher::Frame {
+        input: &entry.input,
+        cursor_position: entry.cursor_position,
+        results: &entry.results,
+        first_result: entry.first_result,
+        selection: entry.selection,
+    }
 }
 
 // ── Private helpers ───────────────────────────────────────────────────────────
@@ -392,9 +431,9 @@ fn make_entry_config(
     settings: &Settings,
     width: u32,
     height: u32,
-) -> libtofi_rs::entry::EntryConfig {
+) -> tofi_rs_gui_ui::tokens::look::Look {
     use submit_utils::{cursor_to_entry, text_style_to_entry};
-    libtofi_rs::entry::EntryConfig {
+    tofi_rs_gui_ui::tokens::look::Look {
         font_name: settings.font.clone(),
         font_size: settings.font_size,
         font_features: settings.font_features.clone(),

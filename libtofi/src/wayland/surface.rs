@@ -20,7 +20,6 @@ use wayland_protocols::wp::{
 };
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
-use crate::color::Color;
 use crate::scale::scale_apply;
 use crate::shm::ShmPool;
 use crate::{Error, Result};
@@ -87,11 +86,12 @@ pub struct SurfaceState {
 /// Fill an ARGB8888 byte buffer with a solid colour.
 ///
 /// `buf` must be a multiple of 4 bytes (one u32 per pixel).
-fn fill_argb8888(buf: &mut [u8], color: Color) {
-    let a = (color.a * 255.0) as u8;
-    let r = (color.r * 255.0) as u8;
-    let g = (color.g * 255.0) as u8;
-    let b = (color.b * 255.0) as u8;
+fn fill_argb8888(buf: &mut [u8], color: [f32; 4]) {
+    let [r, g, b, a] = color;
+    let a = (a * 255.0) as u8;
+    let r = (r * 255.0) as u8;
+    let g = (g * 255.0) as u8;
+    let b = (b * 255.0) as u8;
     let pixel = (a as u32) << 24 | (r as u32) << 16 | (g as u32) << 8 | (b as u32);
     let bytes = pixel.to_ne_bytes();
     for chunk in buf.as_chunks_mut::<4>().0 {
@@ -118,7 +118,7 @@ pub fn create_surface(
     state: &mut WaylandState,
     event_queue: &mut EventQueue<WaylandState>,
     cfg: &SurfaceConfig,
-    bg: Color,
+    bg: [f32; 4],
 ) -> Result<()> {
     let qh: QueueHandle<WaylandState> = event_queue.handle();
 
