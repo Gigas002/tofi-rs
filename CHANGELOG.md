@@ -11,6 +11,8 @@ libtofi-rs API change: `EntryConfig` gains a public `hint_font` field, so code t
 
 ### Fixed
 
+- Enter chooses from what was typed before it, even when the keys and Enter arrive together
+  (fast typing): "gi" then Enter could launch the first entry instead of gimp.
 - **tofi says what went wrong instead of crashing.** Without a Wayland compositor, without
   the layer-shell protocol, when the window or the launcher can't be created, or when the
   single-instance lock can't be checked, tofi panicked (exit code 101). It now prints

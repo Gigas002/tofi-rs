@@ -48,18 +48,23 @@ pub(crate) fn run(
             if screen.apply(&event) == Effect::Paste {
                 platform.begin_paste();
             }
+            if screen.close {
+                break;
+            }
+            // Enter chooses from the list as typed so far, keys before it in the batch
+            // included (fast typing arrives in one batch), and before any after it.
+            if screen.submit {
+                tracing::debug!("user submitted");
+                screen.refilter();
+                if let Some(choice) = screen.take_choice() {
+                    return Ok(Some(choice));
+                }
+            }
         }
 
         if platform.closed() || screen.close {
             tracing::debug!("user cancelled");
             return Ok(None);
-        }
-
-        if screen.submit {
-            tracing::debug!("user submitted");
-            if let Some(choice) = screen.take_choice() {
-                return Ok(Some(choice));
-            }
         }
 
         if screen.redraw {

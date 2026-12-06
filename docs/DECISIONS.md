@@ -136,3 +136,11 @@ frame) are queued and applied once the loop starts, instead of being dropped; ke
 focus normally arrives after that frame, so nothing changes in practice. Enter and a key in
 the same batch still choose from the list as last drawn, as before.
 
+## 2026-12-07 Enter chooses from the list its batch typed
+
+**Decision**: the loop takes the choice as soon as an event in a batch submits, after
+refiltering for the input typed so far; events after it in the batch are not applied.
+**Why**: Enter and the keys before it in one batch (fast typing, a slow draw) chose from
+the list as last drawn, so "gi⏎" in one batch launched the first entry instead of gimp.
+C tofi filters in its key handler, so Enter there always chose from what was typed. This
+replaces the 1.4 note above that kept the old behavior.
