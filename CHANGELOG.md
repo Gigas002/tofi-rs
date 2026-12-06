@@ -37,6 +37,7 @@ libtofi-rs API change: `EntryConfig` gains a public `hint_font` field, so code t
 
 ### Changed
 
+- `libtofi_rs::noop`, a placeholder that does nothing, is deprecated.
 - Release binaries are stripped of debug symbols (smaller).
 - **The `wayland` feature implies `renderer`**: the launcher draws, so `wayland` alone built
   a window that never showed the entries.
