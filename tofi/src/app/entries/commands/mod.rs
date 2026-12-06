@@ -1,4 +1,5 @@
-#[cfg(feature = "renderer")]
+//! The commands on `$PATH` for run mode, cached between runs.
+
 pub(crate) fn run_commands_cached() -> Vec<String> {
     let path_var = std::env::var("PATH").unwrap_or_default();
     commands_maybe_cached(&path_var, run_commands_cache_path().as_deref())
@@ -8,7 +9,6 @@ pub(crate) fn run_commands_cached() -> Vec<String> {
 ///
 /// Without a cache directory nothing is cached: a fixed path in a shared
 /// directory such as /tmp could be planted or replaced by another user.
-#[cfg(feature = "renderer")]
 pub(crate) fn commands_maybe_cached(
     path_var: &str,
     cache_path: Option<&std::path::Path>,
@@ -19,7 +19,6 @@ pub(crate) fn commands_maybe_cached(
     }
 }
 
-#[cfg(feature = "renderer")]
 fn run_commands_cache_path() -> Option<std::path::PathBuf> {
     if let Some(c) = std::env::var_os("XDG_CACHE_HOME") {
         Some(std::path::PathBuf::from(c).join("tofi-compgen"))
@@ -28,7 +27,6 @@ fn run_commands_cache_path() -> Option<std::path::PathBuf> {
     }
 }
 
-#[cfg(feature = "renderer")]
 pub(crate) fn scan(path_var: &str) -> Vec<String> {
     use std::collections::BTreeSet;
     use std::os::unix::fs::PermissionsExt as _;
@@ -50,7 +48,6 @@ pub(crate) fn scan(path_var: &str) -> Vec<String> {
     names.into_iter().collect()
 }
 
-#[cfg(feature = "renderer")]
 pub(crate) fn save_cache(commands: &[String], path: &std::path::Path) -> std::io::Result<()> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
@@ -66,7 +63,6 @@ pub(crate) fn save_cache(commands: &[String], path: &std::path::Path) -> std::io
     )
 }
 
-#[cfg(feature = "renderer")]
 pub(crate) fn load_cache(path: &std::path::Path) -> std::io::Result<Vec<String>> {
     let text = std::fs::read_to_string(path)?;
     Ok(text
@@ -76,7 +72,6 @@ pub(crate) fn load_cache(path: &std::path::Path) -> std::io::Result<Vec<String>>
         .collect())
 }
 
-#[cfg(feature = "renderer")]
 pub(crate) fn commands_cached(
     path_var: &str,
     cache_path: &std::path::Path,
@@ -108,3 +103,6 @@ pub(crate) fn commands_cached(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

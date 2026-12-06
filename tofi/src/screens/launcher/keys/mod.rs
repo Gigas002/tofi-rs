@@ -1,13 +1,11 @@
-//! The launcher's state and how the platform's events change it.
-//!
-//! The entry (input, cursor, results, selection) lives here, not in the platform: the
-//! Wayland connection only reports key presses and pasted text, and [`Launch::apply`]
-//! decides what they do.
+//! What the platform's events do to the launcher: keys edit the input, move the cursor
+//! and the selection, close or submit; pasted text is typed in.
 
-use libtofi_rs::drun::DesktopEntry;
 use libtofi_rs::entry::{Entry, MAX_INPUT_LENGTH};
 use libtofi_rs::input::{self, KeyAction};
 use tofi_rs_wayland::Event;
+
+use super::LauncherScreen;
 
 #[cfg(test)]
 mod tests;
@@ -21,27 +19,7 @@ pub(crate) enum Effect {
     Paste,
 }
 
-/// The launcher's state, and what the loop must do next.
-#[derive(Debug, Default)]
-pub(crate) struct Launch {
-    /// The entry; `None` until it is drawn the first time (or ever, without the
-    /// `renderer` feature): keys then only close or submit.
-    pub(crate) entry: Option<Entry>,
-    /// Desktop entries loaded in drun mode, in the order of the results; read only when
-    /// submitting, which needs the `renderer` feature.
-    #[cfg_attr(not(feature = "renderer"), allow(dead_code))]
-    pub(crate) drun_entries: Vec<DesktopEntry>,
-    /// The entry changed: draw it again.
-    pub(crate) redraw: bool,
-    /// Enter was pressed: submit the selection.
-    pub(crate) submit: bool,
-    /// Escape (or Ctrl+C, …) was pressed: cancel.
-    pub(crate) close: bool,
-    /// Submit as soon as a key leaves exactly one result. Off: upstream's default.
-    pub(crate) auto_accept_single: bool,
-}
-
-impl Launch {
+impl LauncherScreen {
     /// Applies `event` to the state and says what else to do.
     pub(crate) fn apply(&mut self, event: &Event) -> Effect {
         match event {
@@ -54,17 +32,16 @@ impl Launch {
             } => self.key(*ctrl, *alt, *shift, *key, *ch),
             Event::Paste(text) => {
                 // Insert the received text at the cursor.
-                if let Some(entry) = self.entry.as_mut() {
-                    for c in text.chars() {
-                        input::add_char(
-                            &mut entry.input,
-                            &mut entry.cursor_position,
-                            c,
-                            MAX_INPUT_LENGTH,
-                        );
-                    }
-                    entry.reset_selection();
+                let entry = &mut self.entry;
+                for c in text.chars() {
+                    input::add_char(
+                        &mut entry.input,
+                        &mut entry.cursor_position,
+                        c,
+                        MAX_INPUT_LENGTH,
+                    );
                 }
+                entry.reset_selection();
                 self.redraw = true;
                 Effect::None
             }
@@ -106,18 +83,11 @@ impl Launch {
             // ── Clipboard ─────────────────────────────────────────────────────
             KeyAction::Paste => effect = Effect::Paste,
             // ── Editing and navigation ────────────────────────────────────────
-            action => {
-                if let Some(entry) = self.entry.as_mut() {
-                    edit(entry, action);
-                }
-            }
+            action => edit(&mut self.entry, action),
         }
 
         // auto_accept_single fires after any bound key that is not Close, Submit, or Unknown.
-        if self.auto_accept_single
-            && let Some(entry) = self.entry.as_ref()
-            && entry.results.len() == 1
-        {
+        if self.auto_accept_single() && self.entry.results.len() == 1 {
             self.submit = true;
         }
 

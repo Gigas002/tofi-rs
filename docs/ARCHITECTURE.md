@@ -24,9 +24,7 @@ The code predates these rules; the refactor that brings it here comes next (the 
 2026-12-05). Until it lands, this is what differs. Nothing here excuses new code from a rule:
 new code follows the rules, and a change that touches an item below moves it toward them.
 
-- **GUI** (§4.1): the frontend gets screens as state + `view_model/` + `view/`, reaching the platform through ports; UI tests by layer (§7.8).
 - **Tooling** from the template: `scripts/gates.sh` (with the `crates` gate, `scripts/check_crates.py`), `stress.sh`, `coverage.sh` and `measure.py`. Until then, the commands in AGENTS.md.
-- **Tests**: hand-written fakes at ports (§7.7) wherever a test needs time, input, a terminal or a service.
 
 ---
 

@@ -24,6 +24,7 @@ tofi-rs-wayland = { path = "../tofi-rs-wayland", optional = true }
 rustix = { version = "1", features = ["event"] }
 serde = { version = "1", features = ["derive"] }
 serde_ignored = "0.1"
+thiserror = "2"
 toml = { version = "1.1" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = true }
@@ -44,7 +45,8 @@ default = [
     "history",
     "logging",
 ]
-wayland = ["dep:tofi-rs-wayland"]
+# The launcher itself; it draws, so it needs `renderer`.
+wayland = ["dep:tofi-rs-wayland", "renderer"]
 renderer = ["tofi-rs-gui-ui/renderer"]
 # Paste; implies `wayland`.
 clipboard = ["wayland", "tofi-rs-wayland/clipboard"]

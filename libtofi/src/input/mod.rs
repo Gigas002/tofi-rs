@@ -76,7 +76,7 @@ pub const KEY_KPENTER: u32 = 96;
 /// The logical action produced by a single key event.
 ///
 /// Returned by [`classify_keypress`] and applied by the frontend (tofi's
-/// `app/launch`).  All variants are pure data — no Wayland or renderer
+/// `screens/launcher/keys`).  All variants are pure data — no Wayland or renderer
 /// dependency — making [`classify_keypress`] fully unit-testable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyAction {

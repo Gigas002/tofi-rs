@@ -795,6 +795,7 @@ dependencies = [
  "serde",
  "serde_ignored",
  "tempfile",
+ "thiserror",
  "tofi-rs-gui-ui",
  "tofi-rs-wayland",
  "toml",

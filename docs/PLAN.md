@@ -70,8 +70,8 @@ libtofi-rs.
 - [x] 1.3 `tofi-rs-gui-ui`: the canvas, text and the launcher's painting on plain values (fa86dd9).
       Done when the drawn entries are identical.
 - [x] 1.4 `tofi-rs-wayland`: the connection, surface, buffers, keyboard and clipboard,
-      with keys as events. Done when the live screens and outputs are identical.
-- [ ] 1.5 tofi: the loop with its ports, `screens/launcher` as state + view model + view,
+      with keys as events. Done when the live screens and outputs are identical (ace5d01).
+- [x] 1.5 tofi: the loop with its ports, `screens/launcher` as state + view model + view,
       the start-up. Done when the live screens and outputs are identical.
 - [ ] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
       Migration pending emptied.
@@ -88,9 +88,16 @@ libtofi-rs.
   memory for 22 looks (scales 1, 1.5, 1.75, 2; horizontal; cursor styles; text themes with
   backgrounds and padding; hidden input; placeholder; font features), 16 states each:
   704 frames and result counts identical before and after; the 105 live frames identical.
-- 1.4: `tofi-rs-wayland` (state with the protocol handlers, output, surface, shm, scale,
+- 1.4 ace5d01: `tofi-rs-wayland` (state with the protocol handlers, output, surface, shm, scale,
   keyboard, evdev, clipboard); key presses and paste text are queued as `Event`s, applied by
   tofi's `app/launch` (the old key handling, now with 8 tests), which also holds the entry,
   the drun entries and the flags. libtofi-rs is headless (no Wayland, no Cairo). A live
   test for Ctrl+V pasting (wl-copy), passing before and after, failing with the paste
   disabled. Render goldens (704) and live goldens (105) identical.
+- 1.5: `screens/launcher` (state with the filter and the choice; `keys/`; `view_model/`;
+  `view/` with the `Painter` port), `ui` (the loop over the `Platform` port), `testing`
+  (a scripted platform, a recording painter); `app` split into `entries/`, `look/`,
+  `platform/`, `painter/`, `submit/`; `main` slim; start-up failures end with a message and
+  exit code 1 instead of a panic; the query filter moved to `libtofi_rs::matching::filter`;
+  `wayland` implies `renderer`. New tests: ui 6, screen 6, view 1, view model 1, entries 2,
+  error 2. Render (704) and live (105) goldens identical.

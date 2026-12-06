@@ -114,3 +114,25 @@ to the screen. **Alternatives**: the platform calling back into the frontend for
 (a dependency the wrong way, or a trait object in the dispatch); a shared crate for the
 key codes (a crate for 27 constants).
 
+### The launcher as a screen over two ports
+
+**Decision** (2026-12-06): tofi's one screen, `screens/launcher`, holds the state (the
+entry, every entry and its keywords, the query last filtered for, the drun entries, the
+flags) and decides what was chosen (`Choice`: typed text, a result, or an app);
+`keys/` applies the platform's events, `view_model/` gives the design system its `Frame`,
+and `view/` draws it through a `Painter` port. `ui::run` loops over a `Platform` port
+(wait for events, closed, begin a paste, present) until a choice or a cancel; `app` has the
+real ports and carries the choice out (print, launch, history). The loop keeps the old
+order: events, close, submit, then filter and draw. Start-up failures that panicked are
+`RunError`s, printed with exit code 1. The `wayland` feature implies `renderer`, since a
+launcher that doesn't draw has nothing to show. The query filter, a matching rule, moved to
+`libtofi_rs::matching::filter`. **Why**: the template's GUI architecture (§4.1, §7.8): the
+loop and the screen are tested with fakes, without a compositor. **Alternatives**: keeping
+`wayland` without `renderer` (every cfg doubled, for a build that shows an empty window);
+a panic hook to print the message (it would still exit 101).
+
+Since 1.4, events the compositor sends while the window is set up (before the first
+frame) are queued and applied once the loop starts, instead of being dropped; keyboard
+focus normally arrives after that frame, so nothing changes in practice. Enter and a key in
+the same batch still choose from the list as last drawn, as before.
+

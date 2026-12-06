@@ -14,4 +14,8 @@ May depend on: `libtofi-rs`, `tofi-rs-gui-ui`, `tofi-rs-wayland`; restricted lib
 | `logger` | Logging to stderr (feature `logging`) |
 | `history` | What was picked before, to rank it first (feature `history`) |
 | `completions` | Shell completions (feature `completions`) |
-| `app` | The run: the surface, the entries for the mode, the loop, and submitting; `app/launch`: the launcher's state and what each key or paste does to it |
+| `error` | `RunError`: what ends a run with a message and exit code 1 |
+| `screens/launcher` | The launcher's state; `keys/`: what each key or paste does; `view_model/`: the frame to draw; `view/`: drawing it through the `Painter` port |
+| `ui` | The loop over the `Platform` port and the painter |
+| `app` | The run: settings, the lock, the window, the entries for the mode (`entries/`), the look (`look/`), the real ports (`platform/`, `painter/`), carrying out the choice (`submit/`) |
+| `testing` | Fakes for the ports, for tests |

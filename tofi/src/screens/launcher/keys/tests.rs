@@ -1,6 +1,9 @@
 use libtofi_rs::input::{KEY_BACKSPACE, KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_LEFT, KEY_V};
 
+use libtofi_rs::matching::MatchingAlgorithm;
+
 use super::*;
+use crate::screens::launcher::Options;
 
 fn key(key: u32) -> Event {
     Event::Key {
@@ -32,19 +35,29 @@ fn typed(c: char) -> Event {
     }
 }
 
-fn with_results(results: &[&str]) -> Launch {
-    Launch {
-        entry: Some(Entry {
-            results: results.iter().map(|&r| r.to_owned()).collect(),
-            num_results_drawn: results.len(),
-            ..Entry::default()
-        }),
-        ..Launch::default()
+fn options(auto_accept_single: bool) -> Options {
+    Options {
+        drun: false,
+        require_match: true,
+        algorithm: MatchingAlgorithm::Normal,
+        auto_accept_single,
+        show_cursor: true,
     }
 }
 
-fn entry(launch: &Launch) -> &Entry {
-    launch.entry.as_ref().unwrap()
+fn screen_with(results: &[&str], auto_accept_single: bool) -> LauncherScreen {
+    let all = results.iter().map(|&r| r.to_owned()).collect();
+    let mut screen = LauncherScreen::new(all, Vec::new(), options(auto_accept_single));
+    screen.entry.num_results_drawn = results.len();
+    screen
+}
+
+fn with_results(results: &[&str]) -> LauncherScreen {
+    screen_with(results, false)
+}
+
+fn entry(screen: &LauncherScreen) -> &Entry {
+    &screen.entry
 }
 
 #[test]
@@ -95,7 +108,7 @@ fn left_moves_the_cursor_until_the_start_then_selects() {
 #[test]
 fn without_a_shown_cursor_left_only_selects() {
     let mut launch = with_results(&["a", "b"]);
-    launch.entry.as_mut().unwrap().show_cursor = false;
+    launch.entry.show_cursor = false;
     launch.apply(&typed('x'));
     launch.apply(&key(KEY_LEFT));
     assert_eq!(entry(&launch).cursor_position, 1);
@@ -118,21 +131,10 @@ fn ctrl_v_asks_for_the_clipboard_and_its_text_is_inserted() {
 
 #[test]
 fn auto_accept_submits_when_one_result_is_left() {
-    let mut launch = with_results(&["only"]);
-    launch.auto_accept_single = true;
+    let mut launch = screen_with(&["only"], true);
     launch.apply(&typed('o'));
     assert!(launch.submit);
-    let mut launch = with_results(&["one", "two"]);
-    launch.auto_accept_single = true;
+    let mut launch = screen_with(&["one", "two"], true);
     launch.apply(&typed('o'));
     assert!(!launch.submit);
-}
-
-#[test]
-fn before_the_entry_exists_keys_still_close_and_submit() {
-    let mut launch = Launch::default();
-    launch.apply(&typed('a'));
-    assert!(launch.redraw);
-    launch.apply(&key(KEY_ENTER));
-    assert!(launch.submit);
 }
