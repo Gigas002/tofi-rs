@@ -19,6 +19,3 @@ pub mod lock;
 pub mod matching;
 pub mod string_table;
 pub mod unicode;
-
-/// Placeholder until real APIs land; keeps the workspace linked and compiling.
-pub fn noop() {}

@@ -47,12 +47,8 @@ fn enter_with_nothing_to_choose_keeps_the_launcher_open() {
     let mut platform =
         ScriptedPlatform::new(vec![vec![typed('z'), key(KEY_ENTER)], vec![key(KEY_ENTER)]]);
     let mut painter = FakePainter::fitting(5);
-    // Enter in the first batch comes before the redraw that filters "z" away, so it
-    // still chooses: the selection as last drawn.
-    assert_eq!(
-        run(&mut screen, &mut platform, &mut painter).unwrap(),
-        Some(Choice::Result("alpha".to_owned()))
-    );
+    // Enter in the same batch as the "z" that filters everything away: nothing to choose.
+    assert_eq!(run(&mut screen, &mut platform, &mut painter).unwrap(), None);
 
     let mut screen = launcher(&["alpha"]);
     let mut platform = ScriptedPlatform::new(vec![vec![typed('z')], vec![key(KEY_ENTER)]]);
@@ -86,4 +82,27 @@ fn a_failing_platform_ends_the_loop_with_its_error() {
     let mut painter = FakePainter::fitting(5);
     let err = run(&mut screen, &mut platform, &mut painter).unwrap_err();
     assert!(matches!(err, RunError::Connection(_)));
+}
+
+/// Keys that arrive while the loop is busy (fast typing, a slow draw) come in one batch with
+/// their Enter. Enter used to choose from the list as last drawn, before the batch's typing
+/// filtered it: "gi⏎" in one batch launched firefox, the first entry.
+#[test]
+fn enter_chooses_from_the_list_its_batch_typed() {
+    let mut screen = launcher(&["firefox", "foot", "gimp"]);
+    let mut platform = ScriptedPlatform::new(vec![vec![typed('g'), typed('i'), key(KEY_ENTER)]]);
+    let mut painter = FakePainter::fitting(5);
+    let choice = run(&mut screen, &mut platform, &mut painter).unwrap();
+    assert_eq!(choice, Some(Choice::Result("gimp".to_owned())));
+
+    // A key after Enter in the batch doesn't change what Enter chose.
+    let mut screen = launcher(&["firefox", "foot", "gimp"]);
+    let mut platform = ScriptedPlatform::new(vec![vec![
+        typed('f'),
+        typed('o'),
+        key(KEY_ENTER),
+        typed('x'),
+    ]]);
+    let choice = run(&mut screen, &mut platform, &mut painter).unwrap();
+    assert_eq!(choice, Some(Choice::Result("foot".to_owned())));
 }

@@ -211,6 +211,5 @@ fn run(settings: Settings) -> Result<bool, RunError> {
 #[cfg(not(feature = "wayland"))]
 fn run(settings: Settings) -> Result<bool, RunError> {
     let _ = settings;
-    libtofi_rs::noop();
     Ok(false)
 }
