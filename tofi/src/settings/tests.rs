@@ -1,6 +1,6 @@
 use libtofi_rs::matching::MatchingAlgorithm;
 
-use super::{LaunchMode, build, detect_mode};
+use super::{LaunchMode, RendererKind, build, detect_mode};
 use crate::cli::Cli;
 use crate::config::Config;
 use crate::theme::{Theme, UnitValue};
@@ -47,6 +47,7 @@ fn defaults_when_nothing_set() {
     assert!(s.history_file.is_none());
     assert!(s.target_output.is_empty());
     assert!(s.default_terminal.is_none());
+    assert_eq!(s.renderer, None);
     assert_eq!(s.width, UnitValue::pixels(1280));
     assert_eq!(s.height, UnitValue::pixels(720));
     assert_eq!(s.font, "Sans");
@@ -96,6 +97,24 @@ fn cli_mode_overrides_config() {
     config.base.mode = Some("dmenu".to_owned());
     let s = build(&cli, &config, &Theme::default());
     assert_eq!(s.mode, LaunchMode::Run);
+}
+
+#[test]
+fn config_renderer_used_when_cli_absent() {
+    let mut config = Config::default();
+    config.base.renderer = Some("vello".to_owned());
+    let s = build(&default_cli(), &config, &Theme::default());
+    assert_eq!(s.renderer, Some(RendererKind::Vello));
+}
+
+#[test]
+fn cli_renderer_overrides_config() {
+    use clap::Parser as _;
+    let cli = Cli::try_parse_from(["tofi", "--renderer", "cairo"]).unwrap();
+    let mut config = Config::default();
+    config.base.renderer = Some("vello".to_owned());
+    let s = build(&cli, &config, &Theme::default());
+    assert_eq!(s.renderer, Some(RendererKind::Cairo));
 }
 
 #[test]
@@ -210,6 +229,7 @@ fn build_from_minimal_files_uses_defaults() {
     assert!(s.history_file.is_none());
     assert!(s.target_output.is_empty());
     assert!(s.default_terminal.is_none());
+    assert_eq!(s.renderer, None);
     assert_eq!(s.width, UnitValue::pixels(1280));
     assert_eq!(s.height, UnitValue::pixels(720));
     assert_eq!(s.font, "Sans");
@@ -235,6 +255,7 @@ fn build_from_maximal_files_sets_all_options() {
 
     // behavioral — from maximal config
     assert_eq!(s.algorithm, MatchingAlgorithm::Fuzzy);
+    assert_eq!(s.renderer, Some(RendererKind::Cairo));
     assert!(!s.require_match);
     assert!(s.ascii_input);
     assert!(!s.use_history);

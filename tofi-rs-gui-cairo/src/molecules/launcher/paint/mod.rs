@@ -9,10 +9,12 @@ use std::f64;
 use cairo::Context;
 use pango::{FontDescription, prelude::FontExt};
 
+use tofi_rs_gui_ui::layout::find_match_position;
+use tofi_rs_gui_ui::tokens::color::Color;
+use tofi_rs_gui_ui::tokens::look::{CursorStyle, Look, ResolvedCursorTheme, ResolvedTextTheme};
+use tofi_rs_gui_ui::{Error, Result};
+
 use crate::atoms::frame::rounded_rectangle;
-use crate::tokens::color::Color;
-use crate::tokens::look::{CursorStyle, Look, ResolvedCursorTheme, ResolvedTextTheme};
-use crate::{Error, Result};
 
 use super::{Frame, Launcher};
 
@@ -41,7 +43,7 @@ impl PangoBackend {
         if !config.hint_font {
             // Leave hinting to fontconfig unless asked to turn it off.
             let mut options = cairo::FontOptions::new()
-                .map_err(|e| Error::Cairo(format!("font options: {e}")))?;
+                .map_err(|e| Error::Render(format!("font options: {e}")))?;
             options.set_hint_style(cairo::HintStyle::None);
             options.set_hint_metrics(cairo::HintMetrics::Off);
             pangocairo::functions::context_set_font_options(&context, Some(&options));
@@ -69,7 +71,7 @@ impl PangoBackend {
         // Measure font metrics for cursor sizing.
         let font = context
             .load_font(&font_desc)
-            .ok_or_else(|| Error::Cairo("Pango: failed to load font".into()))?;
+            .ok_or_else(|| Error::Render("Pango: failed to load font".into()))?;
         let metrics = font.metrics(None);
 
         // em_width: try HarfBuzz glyph advance for 'm'; fall back to
@@ -671,22 +673,6 @@ fn size_overflows(
     } else {
         mat.y0() + extra_h > (clip.y + clip.height) as f64
     }
-}
-
-// ── find_match_position ───────────────────────────────────────────────────────
-
-/// Case-insensitive substring search.
-///
-/// Returns `Some((pre_end_byte, match_end_byte))` when `needle` is found in
-/// `haystack`, where both values are byte offsets.
-pub(crate) fn find_match_position(haystack: &str, needle: &str) -> Option<(usize, usize)> {
-    if needle.is_empty() {
-        return None;
-    }
-    let hay_lower = haystack.to_lowercase();
-    let need_lower = needle.to_lowercase();
-    let pos = hay_lower.find(&need_lower)?;
-    Some((pos, pos + needle.len()))
 }
 
 #[cfg(test)]

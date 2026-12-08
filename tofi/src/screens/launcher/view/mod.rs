@@ -1,6 +1,6 @@
 //! Draws the launcher through a [`Painter`]: the design system, or a fake in tests.
 
-use tofi_rs_gui_ui::molecules::launcher::Frame;
+use tofi_rs_gui_ui::layout::Frame;
 
 use super::{LauncherScreen, view_model};
 

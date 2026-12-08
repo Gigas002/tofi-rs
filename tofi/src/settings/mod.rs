@@ -13,6 +13,36 @@ use crate::theme::{
     parse_cursor_kind, parse_hex_color, parse_horizontal,
 };
 
+// ── RendererKind ──────────────────────────────────────────────────────────────
+
+/// Rendering backend selected via `--renderer` or `[base].renderer`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RendererKind {
+    /// Cairo + Pango renderer (`tofi-rs-gui-cairo`).
+    Cairo,
+    /// `vello_cpu` + Parley renderer (`tofi-rs-gui-vello`).
+    Vello,
+}
+
+impl RendererKind {
+    /// CLI/config and Cargo feature name for this backend.
+    #[cfg_attr(not(feature = "wayland"), allow(dead_code))]
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Cairo => "cairo",
+            Self::Vello => "vello",
+        }
+    }
+}
+
+pub(crate) fn parse_renderer(renderer: &str) -> Option<RendererKind> {
+    match renderer {
+        "cairo" => Some(RendererKind::Cairo),
+        "vello" => Some(RendererKind::Vello),
+        _ => None,
+    }
+}
+
 // ── LaunchMode ────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,6 +94,7 @@ fn valid_dim(key: &str, dim: Option<&Dim>) -> Option<UnitValue> {
 pub struct Settings {
     // Behavioral (cli > config > default)
     pub mode: LaunchMode,
+    pub renderer: Option<RendererKind>,
     pub target_output: String,
     pub default_terminal: Option<String>,
     pub algorithm: MatchingAlgorithm,
@@ -329,6 +360,12 @@ pub fn build(cli: &Cli, config: &Config, theme: &Theme) -> Settings {
     // ── Behavioral: cli > config > default ────────────────────────────────────
     let mode = detect_mode(cli.mode.as_deref().or(config.base.mode.as_deref()));
 
+    let renderer = valid(
+        "renderer",
+        cli.renderer.as_deref().or(config.base.renderer.as_deref()),
+        parse_renderer,
+    );
+
     let target_output = cli
         .output
         .clone()
@@ -359,6 +396,7 @@ pub fn build(cli: &Cli, config: &Config, theme: &Theme) -> Settings {
 
     Settings {
         mode,
+        renderer,
         target_output,
         default_terminal,
         algorithm,

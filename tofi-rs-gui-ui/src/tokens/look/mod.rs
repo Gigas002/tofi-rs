@@ -47,19 +47,21 @@ pub struct TextTheme {
 }
 
 /// Text theme with every field populated (after fallback resolution).
-#[cfg(feature = "renderer")]
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct ResolvedTextTheme {
+pub struct ResolvedTextTheme {
+    /// Text colour.
     pub foreground_color: Color,
+    /// Background fill behind the text (alpha 0 = none).
     pub background_color: Color,
+    /// Padding around the text background; negative sides fill to the clip edge.
     pub padding: Directional,
+    /// Corner radius of the text background rectangle.
     pub background_corner_radius: u32,
 }
 
-#[cfg(feature = "renderer")]
 impl TextTheme {
     /// Resolve `self` against `fallback`, filling in any `None` fields.
-    pub(crate) fn resolve(&self, fallback: &ResolvedTextTheme) -> ResolvedTextTheme {
+    pub fn resolve(&self, fallback: &ResolvedTextTheme) -> ResolvedTextTheme {
         ResolvedTextTheme {
             foreground_color: self.foreground_color.unwrap_or(fallback.foreground_color),
             background_color: self.background_color.unwrap_or(fallback.background_color),
@@ -67,6 +69,50 @@ impl TextTheme {
             background_corner_radius: self
                 .background_corner_radius
                 .unwrap_or(fallback.background_corner_radius),
+        }
+    }
+}
+
+/// Every per-element text theme of a [`Look`], resolved against the global defaults.
+#[derive(Debug, Clone, Copy)]
+pub struct ResolvedThemes {
+    /// Resolved prompt text theme.
+    pub prompt: ResolvedTextTheme,
+    /// Resolved input text theme.
+    pub input: ResolvedTextTheme,
+    /// Resolved placeholder text theme.
+    pub placeholder: ResolvedTextTheme,
+    /// Resolved default result row theme.
+    pub default_result: ResolvedTextTheme,
+    /// Resolved odd-row result theme (inherits from `default_result`).
+    pub alternate_result: ResolvedTextTheme,
+    /// Resolved selected result theme.
+    pub selection: ResolvedTextTheme,
+}
+
+impl ResolvedThemes {
+    /// Resolve all per-element text themes of `look` against its global foreground colour.
+    pub fn from_look(look: &Look) -> Self {
+        let transparent = Color {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 0.0,
+        };
+        let default_fallback = ResolvedTextTheme {
+            foreground_color: look.foreground_color,
+            background_color: transparent,
+            padding: Directional::default(),
+            background_corner_radius: 0,
+        };
+        let default_result = look.default_result_theme.resolve(&default_fallback);
+        Self {
+            prompt: look.prompt_theme.resolve(&default_fallback),
+            input: look.input_theme.resolve(&default_fallback),
+            placeholder: look.placeholder_theme.resolve(&default_fallback),
+            default_result,
+            alternate_result: look.alternate_result_theme.resolve(&default_result),
+            selection: look.selection_theme.resolve(&default_fallback),
         }
     }
 }
@@ -103,19 +149,24 @@ impl Default for CursorTheme {
     }
 }
 
-/// Cursor theme with all fields resolved by the Pango backend.
-#[cfg(feature = "renderer")]
+/// Cursor theme with all fields resolved using font metrics from a renderer backend.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct ResolvedCursorTheme {
+pub struct ResolvedCursorTheme {
+    /// Cursor fill colour.
     pub color: Color,
+    /// Text colour inside a block cursor.
     pub text_color: Color,
+    /// Bar, block, or underscore.
     pub style: CursorStyle,
+    /// Corner radius of the cursor rectangle.
     pub corner_radius: u32,
+    /// Bar / underscore thickness in logical pixels.
     pub thickness: u32,
-    /// Distance from text baseline to the underline top (Pango-computed).
+    /// Distance from the line top to the underline top in logical pixels.
     pub underline_depth: f64,
-    /// Width of the 'm' glyph, used for block/underscore cursor width.
+    /// Width of a typical character (`m`), used for block/underscore cursor width at end of input.
     pub em_width: f64,
+    /// Whether the cursor is drawn.
     pub show: bool,
 }
 

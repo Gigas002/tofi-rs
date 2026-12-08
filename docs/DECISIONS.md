@@ -95,7 +95,9 @@ binary that uses it; libtofi-rs's published API loses its drawing (CHANGELOG). *
 design system may depend on no workspace crate (CRATES.md), and the screen, not the
 design system, owns state. **Alternatives**: moving `Entry` whole (state and drawing in
 the design system, against its rules); a gui-ui with no feature (the minimal build would
-link Cairo).
+link Cairo). *(Superseded on 2026-12-08 below: rendering moved into `tofi-rs-gui-cairo`
+and `tofi-rs-gui-vello`, leaving `tofi-rs-gui-ui` with tokens and the shared layout
+contract only.)*
 
 ### The platform reports keys; the frontend decides what they do
 
@@ -129,7 +131,8 @@ launcher that doesn't draw has nothing to show. The query filter, a matching rul
 `libtofi_rs::matching::filter`. **Why**: the template's GUI architecture (§4.1, §7.8): the
 loop and the screen are tested with fakes, without a compositor. **Alternatives**: keeping
 `wayland` without `renderer` (every cfg doubled, for a build that shows an empty window);
-a panic hook to print the message (it would still exit 101).
+a panic hook to print the message (it would still exit 101). *(Note: on 2026-12-08 below,
+`wayland` was decoupled from `cairo` so `vello`-only builds do not link Cairo.)*
 
 Since 1.4, events the compositor sends while the window is set up (before the first
 frame) are queued and applied once the loop starts, instead of being dropped; keyboard
@@ -144,3 +147,47 @@ refiltering for the input typed so far; events after it in the batch are not app
 the list as last drawn, so "gi⏎" in one batch launched the first entry instead of gimp.
 C tofi filters in its key handler, so Enter there always chose from what was typed. This
 replaces the 1.4 note above that kept the old behavior.
+
+## 2026-12-08 Separate renderer crates (`tofi-rs-gui-ui` + `tofi-rs-gui-cairo` + `tofi-rs-gui-vello`) and runtime selection
+
+**Decision** (the user, through the QA selector): split rendering out of `tofi-rs-gui-ui`
+into one crate per rendering toolkit (`tofi-rs-gui-cairo` for Cairo + Pango,
+`tofi-rs-gui-vello` for `vello_cpu` + `parley`), keeping `tofi-rs-gui-ui` as the
+zero-rendering-dependency tokens and contract crate (`Color`, `Look`, resolved themes,
+`Frame`, `Clip`, `clip_geometry`, `find_match_position`, `Error::Render`). In `tofi-rs`,
+decouple `wayland` from `cairo`, make `cairo` the default renderer with `renderer` as a
+backwards-compatibility alias, make `vello` an opt-in feature, and select between compiled
+backends at runtime with `--renderer <cairo|vello>` / `[base].renderer` (defaulting to
+`cairo` when both are compiled, or the sole compiled backend otherwise; requesting an
+uncompiled backend or building `wayland` with no renderer fails cleanly at start-up naming
+the missing Cargo feature). **Why**: the compiler and `scripts/check_crates.py` enforce
+strict toolkit isolation even under `--all-features`; `tofi-rs-gui-ui` needs no feature
+flags or `unsafe`; users can build a Cairo-free binary with
+`--no-default-features --features wayland,vello,history,logging` or compare both renderers
+side by side in one binary. **Alternatives**: both backends inside `tofi-rs-gui-ui` behind
+Cargo features (no crate-level isolation under `--all-features`, feature-gating clutter);
+compile-time priority with no `--renderer` flag (enabling `--features vello` would either
+silently change default behaviour or be unreachable in `--all-features`). **Cost**: two
+extra workspace crates (manifests, READMEs, CI coverage entries) and making shared layout
+helpers `pub` on the unpublished `tofi-rs-gui-ui` crate.
+
+## 2026-12-08 `vello_cpu` 0.5 and `parley` 0.14 dependencies (`tofi-rs-gui-vello`)
+
+**Decision**: `tofi-rs-gui-vello` depends on `vello_cpu = "0.5"` (`default-features = false`,
+features `["std", "text", "u8_pipeline"]`) and `parley = "0.14"` (`default-features = false`,
+features `["system"]`), and `deny.toml` allows the permissive `ISC` license (used by
+`libloading`, pulled in by `fontique` / `yeslogic-fontconfig-sys`, which links
+`libfontconfig`). **Why**: provides a pure-Rust CPU 2D vector and text rendering stack
+(Linebender ecosystem) with zero Cairo, Pango, HarfBuzz, GLib, or X11 dependencies, SIMD
+acceleration (`u8_pipeline`), OpenType shaping (`harfrust`), variable fonts, font features,
+and glyph hinting (`glifo`/`skrifa`). `png` and `multithreading` are omitted from
+`vello_cpu` (no PNG glyph decoding needed; avoids Rayon thread-pool startup cost on a
+short-lived launcher); `complex-scripts` is omitted from `parley` (entries are single-line
+labels, so multi-megabyte line-break dictionaries add nothing). **Alternatives**:
+`tiny-skia` + `cosmic-text` (the user specifically requested `vello_cpu` + `parley`);
+enabling `vello_cpu/multithreading` (higher startup overhead for a single-window launcher).
+**Cost**: adds ~75 crates to `Cargo.lock`; stripped release binary grows from 3.0 MiB
+(Cairo-only, 41 shared libs) to 6.4 MiB (Vello-only, 13 shared libs; or dual-backend);
+cold init + 600×400 render in release mode (`scripts/measure.py -n 30`) is 56.52 ms median
+(14.3 MB peak RSS) vs 45.95 ms (21.9 MB peak RSS) for Cairo; `parley 0.14` requires
+Rust 1.96+.

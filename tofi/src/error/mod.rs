@@ -18,8 +18,13 @@ pub enum RunError {
     Window(tofi_rs_wayland::Error),
     /// The launcher could not be drawn.
     #[cfg(feature = "wayland")]
+    #[cfg_attr(not(any(feature = "cairo", feature = "vello")), allow(dead_code))]
     #[error("cannot draw the launcher: {0}")]
     Draw(tofi_rs_gui_ui::Error),
+    /// The requested renderer is not compiled into this binary, or none is enabled.
+    #[cfg(feature = "wayland")]
+    #[error("{0}")]
+    Renderer(String),
     /// The Wayland connection failed while running.
     #[cfg(feature = "wayland")]
     #[error("the Wayland connection failed: {0}")]

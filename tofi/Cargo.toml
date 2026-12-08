@@ -19,7 +19,9 @@ workspace = true
 clap = { version = "4", features = ["derive"] }
 # `default-features = false`: this crate's `[features]` choose the libraries'.
 libtofi-rs = { path = "../libtofi", default-features = false }
-tofi-rs-gui-ui = { path = "../tofi-rs-gui-ui", default-features = false }
+tofi-rs-gui-ui = { path = "../tofi-rs-gui-ui" }
+tofi-rs-gui-cairo = { path = "../tofi-rs-gui-cairo", optional = true }
+tofi-rs-gui-vello = { path = "../tofi-rs-gui-vello", optional = true }
 tofi-rs-wayland = { path = "../tofi-rs-wayland", optional = true }
 rustix = { version = "1", features = ["event"] }
 serde = { version = "1", features = ["derive"] }
@@ -41,13 +43,18 @@ xkbcommon = "0.9"
 [features]
 default = [
     "wayland",
-    "renderer",
+    "cairo",
     "history",
     "logging",
 ]
-# The launcher itself; it draws, so it needs `renderer`.
-wayland = ["dep:tofi-rs-wayland", "renderer"]
-renderer = ["tofi-rs-gui-ui/renderer"]
+# The Wayland connection and launcher loop; needs at least one renderer (`cairo` or `vello`).
+wayland = ["dep:tofi-rs-wayland"]
+# Default Cairo + Pango renderer.
+cairo = ["dep:tofi-rs-gui-cairo"]
+# Opt-in pure-Rust vello_cpu + Parley renderer (no Cairo/Pango/HarfBuzz C libraries).
+vello = ["dep:tofi-rs-gui-vello"]
+# Compatibility alias for the default Cairo + Pango renderer.
+renderer = ["cairo"]
 # Paste; implies `wayland`.
 clipboard = ["wayland", "tofi-rs-wayland/clipboard"]
 history = []

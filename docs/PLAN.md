@@ -76,6 +76,45 @@ libtofi-rs.
 - [x] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
       Migration pending emptied.
 
+### 2. Alternative `vello_cpu` + `parley` renderer
+
+Goal: add a pure-Rust `vello_cpu` + `parley` rendering backend as a non-default Cargo
+feature (`vello`), allowing both Cairo-free builds (`--no-default-features --features
+wayland,vello,history,logging`) and side-by-side runtime selection (`--renderer
+cairo|vello`, `[base].renderer`) when both backends are compiled in.
+
+Agreed decisions (the user, 2026-12-08, QA selector):
+
+- **Three UI crates**: `tofi-rs-gui-ui` holds the shared tokens, `Frame`, `Clip`,
+  `Error`, clip-inset geometry, theme resolution, and match-position search (zero
+  rendering dependencies, zero `unsafe`); `tofi-rs-gui-cairo` owns the Cairo + Pango
+  backend; `tofi-rs-gui-vello` owns the `vello_cpu` + `parley` backend.
+- **Cargo features** (`tofi-rs`): `default = ["wayland", "cairo", "history", "logging"]`;
+  `wayland` no longer implies `cairo`; `vello` is opt-in; `renderer` stays as a
+  compatibility alias for `cairo`. Building `wayland` with neither `cairo` nor `vello`
+  compiles and fails cleanly at runtime with a `RunError` naming the missing features.
+- **Runtime selection**: CLI `--renderer <cairo|vello>` and config `[base].renderer`.
+  Defaults to `cairo` when both are compiled (or the sole compiled backend otherwise);
+  requesting an uncompiled backend returns a clear `RunError` naming the Cargo feature.
+
+Steps:
+
+- [x] 2.1 Extract `tofi-rs-gui-cairo` from `tofi-rs-gui-ui`; update `docs/CRATES.md`,
+      `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`; split `cairo`/`renderer` features,
+      decouple `wayland`, and add `--renderer` / `[base].renderer`. Done when
+      `scripts/gates.sh` passes at all three levels.
+- [x] 2.2 Add `tofi-rs-gui-vello` (`vello_cpu` 0.5 + `parley` 0.14): double-buffered
+      canvas over SHM (RGBA→BGRA swizzle), frame painting & clipping, Parley text
+      layout/shaping, prompt/input/placeholder/hide_input, Bar/Block/Underscore cursors,
+      vertical & horizontal results with auto-fit overflow, per-element text themes &
+      negative fill-to-edge padding, selection match highlight, font features/variations/
+      hinting, and unit tests. Done when `scripts/gates.sh` and `scripts/stress.sh 20` pass.
+- [x] 2.3 Wire `tofi-rs-gui-vello` into `tofi` (`vello` feature, `app/painter`,
+      `app/mod.rs`), add live sway tests for `--renderer vello`, update CI coverage,
+      READMEs, `examples/`, and `CHANGELOG.md`. Done when `scripts/gates.sh` (all 3
+      levels + Vello-only build), `scripts/stress.sh 20`, and `scripts/measure.py`
+      benchmarks complete.
+
 ## Progress
 
 - 1.1 85b7500: lockfile only; every direct dependency was on its latest major.
@@ -104,3 +143,22 @@ libtofi-rs.
 - 1.6: `scripts/` from the template (gates.sh, check_crates.py, stress.sh, coverage.sh,
   measure.py); the crates job in CI; release binaries stripped; §0's Migration pending
   emptied; AGENTS.md's commands.
+- 2.1: extracted `tofi-rs-gui-cairo` from `tofi-rs-gui-ui` (`tofi-rs-gui-ui` now has zero
+  rendering deps, zero unsafe, and holds shared tokens, `Frame`, `Clip`, `clip_geometry`,
+  `find_match_position`, `ResolvedThemes`, `Error::Render`); decoupled `wayland` from
+  `cairo` (with `renderer` alias); added `--renderer` / `[base].renderer` and
+  `ActivePainter` / `resolve_renderer`. All gates (fmt, typos, crates, deny, clippy x3,
+  test x3, doc), wayland-only build, and 20x stress tests pass (e9ce1bb).
+- 2.2: added `tofi-rs-gui-vello` (`vello_cpu` 0.5 + `parley` 0.14) with double-buffered
+  SHM `Canvas` (in-place RGBA8→ARGB8888 swizzle), opaque/translucent frame & rounded
+  corner painting, Pango/CSS font/feature/variation/file-path parsing, Parley text layout
+  with `WhiteSpaceCollapse::Preserve` and `full_width`, Bar/Block/Underscore cursors,
+  vertical/horizontal auto-fit overflow, themed backgrounds with negative fill-to-edge
+  padding, selection match highlight, and 25 unit tests (66c5601).
+- 2.3: wired `tofi-rs-gui-vello` behind `tofi`'s opt-in `vello` feature (`ActivePainter`,
+  `--renderer vello`, `[base].renderer`), added live headless sway tests for Vello
+  (16/16 `--all-features`, 15/15 Vello-only), added CI `vello-only` build matrix job, and
+  updated READMEs and CHANGELOG. Verified stripped release sizes (Cairo-only 3.0 MiB / 41
+  shared libs vs Vello-only 6.4 MiB / 13 shared libs, zero Cairo/Pango/HarfBuzz/GLib/X11)
+  and `scripts/measure.py -n 30` (cold init + 600×400 render: Cairo 45.95 ms / 21.9 MB RSS
+  vs Vello 56.52 ms / 14.3 MB RSS).

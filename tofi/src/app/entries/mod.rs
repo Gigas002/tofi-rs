@@ -15,6 +15,7 @@ mod tests;
 pub(crate) fn load(mode: LaunchMode, settings: &Settings) -> (Vec<String>, Vec<DesktopEntry>) {
     match mode {
         LaunchMode::Dmenu => {
+            #[cfg_attr(not(feature = "history"), allow(unused_mut))]
             let mut items = libtofi_rs::dmenu::read_lines(!settings.ascii_input);
             #[cfg(feature = "history")]
             if settings.use_history
@@ -26,6 +27,7 @@ pub(crate) fn load(mode: LaunchMode, settings: &Settings) -> (Vec<String>, Vec<D
             (items, Vec::new())
         }
         LaunchMode::Run => {
+            #[cfg_attr(not(feature = "history"), allow(unused_mut))]
             let mut commands = commands::run_commands_cached();
             #[cfg(feature = "history")]
             if settings.use_history
@@ -40,6 +42,7 @@ pub(crate) fn load(mode: LaunchMode, settings: &Settings) -> (Vec<String>, Vec<D
             let dirs = libtofi_rs::drun::application_dirs();
             // Without a cache directory, don't cache: a fixed path in /tmp
             // could be planted by another user, and the cache holds commands.
+            #[cfg_attr(not(feature = "history"), allow(unused_mut))]
             let mut entries = match libtofi_rs::drun::default_cache_path() {
                 Some(cache_path) => {
                     libtofi_rs::drun::entries_cached(&dirs, &cache_path).unwrap_or_default()

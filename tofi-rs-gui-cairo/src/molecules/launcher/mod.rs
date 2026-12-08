@@ -8,39 +8,12 @@ pub(crate) mod paint;
 #[cfg(test)]
 mod tests;
 
-use crate::Result;
+use tofi_rs_gui_ui::Result;
+pub use tofi_rs_gui_ui::layout::{Clip, Frame};
+use tofi_rs_gui_ui::tokens::look::{Look, ResolvedCursorTheme, ResolvedTextTheme, ResolvedThemes};
+
 use crate::atoms::frame;
 use crate::canvas::Canvas;
-use crate::tokens::color::Color;
-use crate::tokens::look::{Directional, Look, ResolvedCursorTheme, ResolvedTextTheme};
-
-/// What to draw: the launcher's state, as plain values.
-#[derive(Debug, Clone, Copy)]
-pub struct Frame<'a> {
-    /// The input.
-    pub input: &'a str,
-    /// The cursor's position in the input, in Unicode codepoints.
-    pub cursor_position: usize,
-    /// Every result; drawing starts at `first_result`.
-    pub results: &'a [String],
-    /// The first result shown.
-    pub first_result: usize,
-    /// The selected result, counted from `first_result`.
-    pub selection: usize,
-}
-
-/// Where text may be drawn, in physical pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Clip {
-    /// The left edge.
-    pub x: u32,
-    /// The top edge.
-    pub y: u32,
-    /// The width.
-    pub width: u32,
-    /// The height.
-    pub height: u32,
-}
 
 /// The launcher drawn on a [`Canvas`] in a [`Look`].
 pub struct Launcher {
@@ -105,30 +78,14 @@ impl Launcher {
         frame::clip(cr1, &look, logical_width, logical_height);
 
         // ── Resolve text themes against global defaults ──────────────────────
-        let transparent = Color {
-            r: 0.0,
-            g: 0.0,
-            b: 0.0,
-            a: 0.0,
-        };
-        let default_fg = look.foreground_color;
         let default_bg = look.background_color;
-
-        let default_fallback = ResolvedTextTheme {
-            foreground_color: default_fg,
-            background_color: transparent,
-            padding: Directional::default(),
-            background_corner_radius: 0,
-        };
-
-        let resolved_prompt_theme = look.prompt_theme.resolve(&default_fallback);
-        let resolved_input_theme = look.input_theme.resolve(&default_fallback);
-        let resolved_placeholder_theme = look.placeholder_theme.resolve(&default_fallback);
-        let resolved_default_result_theme = look.default_result_theme.resolve(&default_fallback);
-        // alternate_result inherits from default_result.
-        let alt_fallback = resolved_default_result_theme;
-        let resolved_alternate_result_theme = look.alternate_result_theme.resolve(&alt_fallback);
-        let resolved_selection_theme = look.selection_theme.resolve(&default_fallback);
+        let themes = ResolvedThemes::from_look(&look);
+        let resolved_prompt_theme = themes.prompt;
+        let resolved_input_theme = themes.input;
+        let resolved_placeholder_theme = themes.placeholder;
+        let resolved_default_result_theme = themes.default_result;
+        let resolved_alternate_result_theme = themes.alternate_result;
+        let resolved_selection_theme = themes.selection;
 
         // ── Initialise Pango backend ─────────────────────────────────────────
         let (pango, resolved_cursor) =

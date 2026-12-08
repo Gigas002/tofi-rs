@@ -6,7 +6,7 @@
 
 use cairo::{Context, Format, ImageSurface};
 
-use crate::{Error, Result};
+use tofi_rs_gui_ui::{Error, Result};
 
 #[cfg(test)]
 mod tests;
@@ -51,7 +51,7 @@ impl Canvas {
                     stride,
                 )
             }
-            .map_err(|e| Error::Cairo(format!("entry surface[{i}]: {e}")))
+            .map_err(|e| Error::Render(format!("entry surface[{i}]: {e}")))
         };
         let surface0 = surface(0, data)?;
         // SAFETY: the second frame starts right after the first, inside the caller's memory.
@@ -59,9 +59,9 @@ impl Canvas {
         surface0.set_device_scale(scale, scale);
         surface1.set_device_scale(scale, scale);
         let cr0 =
-            Context::new(&surface0).map_err(|e| Error::Cairo(format!("entry context[0]: {e}")))?;
+            Context::new(&surface0).map_err(|e| Error::Render(format!("entry context[0]: {e}")))?;
         let cr1 =
-            Context::new(&surface1).map_err(|e| Error::Cairo(format!("entry context[1]: {e}")))?;
+            Context::new(&surface1).map_err(|e| Error::Render(format!("entry context[1]: {e}")))?;
         Ok(Self {
             surfaces: [surface0, surface1],
             contexts: [cr0, cr1],
