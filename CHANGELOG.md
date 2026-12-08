@@ -6,6 +6,7 @@ libtofi-rs API change: `EntryConfig` gains a public `hint_font` field, so code t
 
 ### Added
 
+- **Alternative pure-Rust `vello_cpu` + Parley renderer (`vello` Cargo feature).** Opt-in alternative to Cairo + Pango via `tofi-rs-gui-vello`. Build with `--features vello` to include both backends and pick at runtime with `--renderer cairo|vello` or `[base].renderer`, or build without Cairo, Pango, or HarfBuzz development libraries via `--no-default-features --features wayland,vello,history,logging`.
 - **`libtofi_rs::drun::exec_args` and `libtofi_rs::drun::split_args`.** `exec_args` turns a desktop entry's `Exec` value into an argument vector following the Desktop Entry Specification (string unescaping, double-quote quoting, per-argument field-code expansion); `split_args` is the underlying quote-aware splitter.
 - **`libtofi_rs::wayland::OutputInfo::logical_size` and `physical_size`.** The output's size in logical pixels (from `xdg-output` when available) and its rotated mode size.
 
@@ -38,8 +39,8 @@ libtofi-rs API change: `EntryConfig` gains a public `hint_font` field, so code t
 ### Changed
 
 - Release binaries are stripped of debug symbols (smaller).
-- **The `wayland` feature implies `renderer`**: the launcher draws, so `wayland` alone built
-  a window that never showed the entries.
+- **The `wayland` feature no longer implies `cairo`** (and `renderer` is kept as an alias for `cairo`), so pure-Rust `vello` builds compile without Cairo, Pango, or HarfBuzz.
+- **Renderer backends split out of `tofi-rs-gui-ui` into `tofi-rs-gui-cairo` and `tofi-rs-gui-vello`.** `tofi-rs-gui-ui` now holds only the shared tokens, `Frame`, `Clip`, clip geometry, match-highlight lookup, and `Error::Render` with zero rendering dependencies.
 - **`libtofi_rs::matching::filter`**: filtering and ranking a list against the query, with
   drun keywords ranked below names, moved from the binary into the library.
 - Dependencies updated within their versions; dependabot groups its updates into one

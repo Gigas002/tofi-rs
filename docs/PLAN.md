@@ -109,7 +109,7 @@ Steps:
       vertical & horizontal results with auto-fit overflow, per-element text themes &
       negative fill-to-edge padding, selection match highlight, font features/variations/
       hinting, and unit tests. Done when `scripts/gates.sh` and `scripts/stress.sh 20` pass.
-- [ ] 2.3 Wire `tofi-rs-gui-vello` into `tofi` (`vello` feature, `app/painter`,
+- [x] 2.3 Wire `tofi-rs-gui-vello` into `tofi` (`vello` feature, `app/painter`,
       `app/mod.rs`), add live sway tests for `--renderer vello`, update CI coverage,
       READMEs, `examples/`, and `CHANGELOG.md`. Done when `scripts/gates.sh` (all 3
       levels + Vello-only build), `scripts/stress.sh 20`, and `scripts/measure.py`
@@ -154,4 +154,11 @@ Steps:
   corner painting, Pango/CSS font/feature/variation/file-path parsing, Parley text layout
   with `WhiteSpaceCollapse::Preserve` and `full_width`, Bar/Block/Underscore cursors,
   vertical/horizontal auto-fit overflow, themed backgrounds with negative fill-to-edge
-  padding, selection match highlight, and 25 unit tests.
+  padding, selection match highlight, and 25 unit tests (66c5601).
+- 2.3: wired `tofi-rs-gui-vello` behind `tofi`'s opt-in `vello` feature (`ActivePainter`,
+  `--renderer vello`, `[base].renderer`), added live headless sway tests for Vello
+  (16/16 `--all-features`, 15/15 Vello-only), added CI `vello-only` build matrix job, and
+  updated READMEs and CHANGELOG. Verified stripped release sizes (Cairo-only 3.0 MiB / 41
+  shared libs vs Vello-only 6.4 MiB / 13 shared libs, zero Cairo/Pango/HarfBuzz/GLib/X11)
+  and `scripts/measure.py -n 30` (cold init + 600×400 render: Cairo 45.95 ms / 21.9 MB RSS
+  vs Vello 56.52 ms / 14.3 MB RSS).

@@ -1,7 +1,7 @@
 //! End-to-end tests: tofi in a headless sway, driven by a virtual keyboard.
 //!
 //! See `common/mod.rs` for the harness; without `sway` these are skipped.
-#![cfg(all(feature = "wayland", feature = "cairo"))]
+#![cfg(all(feature = "wayland", any(feature = "cairo", feature = "vello")))]
 
 mod common;
 
@@ -228,4 +228,45 @@ fn config_mistakes_are_logged() {
     let log = tofi.stderr();
     assert!(log.contains("unknown key `window.blur` ignored"), "{log}");
     assert!(log.contains("invalid window.anchor \"middle\""), "{log}");
+}
+
+#[cfg(feature = "vello")]
+#[test]
+fn vello_dmenu_prints_the_typed_match() {
+    let sway = sway_or_skip!();
+    let mut kb = Keyboard::new(&sway);
+    let home = Home::new();
+    let mut tofi = Tofi::start(
+        &sway,
+        &home,
+        &["--mode", "dmenu", "--renderer", "vello"],
+        ITEMS,
+    );
+    kb.type_text("bet");
+    kb.key("Return");
+    assert!(tofi.wait().success());
+    assert_eq!(tofi.stdout(), "beta\n");
+    let log = tofi.stderr();
+    assert!(log.contains("ParleyBackend::init"), "{log}");
+}
+
+#[cfg(feature = "vello")]
+#[test]
+fn vello_config_renderer_and_scale_2_horizontal_work() {
+    let sway = sway_or_skip!("2");
+    let mut kb = Keyboard::new(&sway);
+    let home = Home::new();
+    home.theme("[window]\nwidth = 400\nheight = 120\n[results]\nmode = \"horizontal\"\n");
+    home.config("[base]\ntheme = \"test.toml\"\nrenderer = \"vello\"\n");
+    let mut tofi = Tofi::start(&sway, &home, &["--mode", "dmenu"], ITEMS);
+    kb.key("Down");
+    kb.key("Return");
+    assert!(tofi.wait().success());
+    assert_eq!(tofi.stdout(), "beta\n");
+    let log = tofi.stderr();
+    assert!(log.contains("ParleyBackend::init"), "{log}");
+    assert!(
+        log.contains("Entry::new 800×240 physical, scale=2.0000"),
+        "{log}"
+    );
 }

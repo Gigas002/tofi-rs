@@ -6,6 +6,8 @@ fn default_renderer_matches_compiled_features() {
     let result = resolve_renderer(None);
     if cfg!(feature = "cairo") {
         assert_eq!(result.unwrap(), RendererKind::Cairo);
+    } else if cfg!(feature = "vello") {
+        assert_eq!(result.unwrap(), RendererKind::Vello);
     } else {
         let msg = result.unwrap_err().to_string();
         assert!(msg.contains("no renderer is enabled"), "{msg}");
@@ -13,11 +15,14 @@ fn default_renderer_matches_compiled_features() {
 }
 
 #[test]
-fn requesting_uncompiled_vello_names_the_feature() {
-    let err = resolve_renderer(Some(RendererKind::Vello)).unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains("vello"), "{msg}");
-    assert!(msg.contains("--features vello"), "{msg}");
+fn requesting_vello_succeeds_iff_compiled() {
+    let result = resolve_renderer(Some(RendererKind::Vello));
+    if cfg!(feature = "vello") {
+        assert_eq!(result.unwrap(), RendererKind::Vello);
+    } else {
+        let msg = result.unwrap_err().to_string();
+        assert!(msg.contains("--features vello"), "{msg}");
+    }
 }
 
 #[test]

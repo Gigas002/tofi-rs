@@ -36,6 +36,7 @@ flowchart TD
     tofi_rs --> tofi_rs_wayland
     tofi_rs --> tofi_rs_gui_ui
     tofi_rs --> tofi_rs_gui_cairo
+    tofi_rs --> tofi_rs_gui_vello
     tofi_rs_gui_cairo --> tofi_rs_gui_ui
     tofi_rs_gui_vello --> tofi_rs_gui_ui
 ```
@@ -50,7 +51,7 @@ flowchart TD
 | `tofi-rs-gui-ui` |  |  |  |
 | `tofi-rs-gui-cairo` | `tofi-rs-gui-ui` |  | `cairo-rs`, `pango`, `pangocairo` |
 | `tofi-rs-gui-vello` | `tofi-rs-gui-ui` |  | `parley`, `vello_cpu` |
-| `tofi-rs` | `libtofi-rs`, `tofi-rs-gui-ui`, `tofi-rs-gui-cairo`, `tofi-rs-wayland` | `wayland-client`, `xkbcommon` | `clap`, `toml`, `tracing-subscriber` |
+| `tofi-rs` | `libtofi-rs`, `tofi-rs-gui-ui`, `tofi-rs-gui-cairo`, `tofi-rs-gui-vello`, `tofi-rs-wayland` | `wayland-client`, `xkbcommon` | `clap`, `toml`, `tracing-subscriber` |
 <!-- crates:end -->
 
 - **Depends on**: the workspace crates a crate may use; **Tests also use**: the workspace

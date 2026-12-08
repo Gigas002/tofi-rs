@@ -95,7 +95,9 @@ binary that uses it; libtofi-rs's published API loses its drawing (CHANGELOG). *
 design system may depend on no workspace crate (CRATES.md), and the screen, not the
 design system, owns state. **Alternatives**: moving `Entry` whole (state and drawing in
 the design system, against its rules); a gui-ui with no feature (the minimal build would
-link Cairo).
+link Cairo). *(Superseded on 2026-12-08 below: rendering moved into `tofi-rs-gui-cairo`
+and `tofi-rs-gui-vello`, leaving `tofi-rs-gui-ui` with tokens and the shared layout
+contract only.)*
 
 ### The platform reports keys; the frontend decides what they do
 
@@ -129,7 +131,8 @@ launcher that doesn't draw has nothing to show. The query filter, a matching rul
 `libtofi_rs::matching::filter`. **Why**: the template's GUI architecture (§4.1, §7.8): the
 loop and the screen are tested with fakes, without a compositor. **Alternatives**: keeping
 `wayland` without `renderer` (every cfg doubled, for a build that shows an empty window);
-a panic hook to print the message (it would still exit 101).
+a panic hook to print the message (it would still exit 101). *(Note: on 2026-12-08 below,
+`wayland` was decoupled from `cairo` so `vello`-only builds do not link Cairo.)*
 
 Since 1.4, events the compositor sends while the window is set up (before the first
 frame) are queued and applied once the loop starts, instead of being dropped; keyboard
@@ -173,16 +176,18 @@ helpers `pub` on the unpublished `tofi-rs-gui-ui` crate.
 **Decision**: `tofi-rs-gui-vello` depends on `vello_cpu = "0.5"` (`default-features = false`,
 features `["std", "text", "u8_pipeline"]`) and `parley = "0.14"` (`default-features = false`,
 features `["system"]`), and `deny.toml` allows the permissive `ISC` license (used by
-`libloading`, pulled in by `fontique` / `yeslogic-fontconfig-sys` to dynamically load
-`libfontconfig` at runtime without compile-time C headers). **Why**: provides a pure-Rust
-CPU 2D vector and text rendering stack (Linebender ecosystem) with zero Cairo, Pango, or
-HarfBuzz C dependencies, SIMD acceleration (`u8_pipeline`), OpenType shaping (`harfrust`),
-variable fonts, font features, and glyph hinting (`glifo`/`skrifa`). `png` and
-`multithreading` are omitted from `vello_cpu` (no PNG glyph decoding needed; avoids Rayon
-thread-pool startup cost on a short-lived launcher); `complex-scripts` is omitted from
-`parley` (entries are single-line labels, so multi-megabyte line-break dictionaries add
-nothing). **Alternatives**: `tiny-skia` + `cosmic-text` (the user specifically requested
-`vello_cpu` + `parley`); enabling `vello_cpu/multithreading` (higher startup overhead for
-a single-window launcher). **Cost**: adds ~75 crates to `Cargo.lock` and increases binary
-size when the opt-in `vello` feature is enabled (measured in Milestone 2 verification);
-`parley 0.14` requires Rust 1.96+.
+`libloading`, pulled in by `fontique` / `yeslogic-fontconfig-sys`, which links
+`libfontconfig`). **Why**: provides a pure-Rust CPU 2D vector and text rendering stack
+(Linebender ecosystem) with zero Cairo, Pango, HarfBuzz, GLib, or X11 dependencies, SIMD
+acceleration (`u8_pipeline`), OpenType shaping (`harfrust`), variable fonts, font features,
+and glyph hinting (`glifo`/`skrifa`). `png` and `multithreading` are omitted from
+`vello_cpu` (no PNG glyph decoding needed; avoids Rayon thread-pool startup cost on a
+short-lived launcher); `complex-scripts` is omitted from `parley` (entries are single-line
+labels, so multi-megabyte line-break dictionaries add nothing). **Alternatives**:
+`tiny-skia` + `cosmic-text` (the user specifically requested `vello_cpu` + `parley`);
+enabling `vello_cpu/multithreading` (higher startup overhead for a single-window launcher).
+**Cost**: adds ~75 crates to `Cargo.lock`; stripped release binary grows from 3.0 MiB
+(Cairo-only, 41 shared libs) to 6.4 MiB (Vello-only, 13 shared libs; or dual-backend);
+cold init + 600×400 render in release mode (`scripts/measure.py -n 30`) is 56.52 ms median
+(14.3 MB peak RSS) vs 45.95 ms (21.9 MB peak RSS) for Cairo; `parley 0.14` requires
+Rust 1.96+.

@@ -6,16 +6,29 @@ A Rust fork of [tofi](https://github.com/philj56/tofi).
 
 **System dependencies** (development headers required at compile time):
 
-| Library        | Debian/Ubuntu package | Arch package   |
-| -------------- | --------------------- | -------------- |
-| Wayland client | `libwayland-dev`      | `wayland`      |
-| Cairo          | `libcairo2-dev`       | `cairo`        |
-| Pango          | `libpango1.0-dev`     | `pango`        |
-| HarfBuzz       | `libharfbuzz-dev`     | `harfbuzz`     |
-| xkbcommon      | `libxkbcommon-dev`    | `libxkbcommon` |
-| pkg-config     | `pkg-config`          | `pkgconf`      |
+| Library                    | Debian/Ubuntu package | Arch package   |
+| -------------------------- | --------------------- | -------------- |
+| Wayland client             | `libwayland-dev`      | `wayland`      |
+| Cairo (`cairo` feature)    | `libcairo2-dev`       | `cairo`        |
+| Pango (`cairo` feature)    | `libpango1.0-dev`     | `pango`        |
+| HarfBuzz (`cairo` feature) | `libharfbuzz-dev`     | `harfbuzz`     |
+| Fontconfig (`vello` feature) | `libfontconfig-dev` | `fontconfig`   |
+| xkbcommon                  | `libxkbcommon-dev`    | `libxkbcommon` |
+| pkg-config                 | `pkg-config`          | `pkgconf`      |
 
-The `clipboard` feature is opt-in; add `--features clipboard` to enable paste support.
+### Optional features
+
+- **Clipboard paste (`clipboard`)**: opt-in; add `--features clipboard` to enable Ctrl+V paste support.
+- **Alternative pure-Rust renderer (`vello`)**: uses `vello_cpu` + Parley instead of Cairo + Pango.
+  - Build with both backends and switch at runtime via `--renderer vello` or `[base].renderer = "vello"` (defaults to `cairo`):
+    ```sh
+    cargo build --release --features vello
+    tofi --renderer vello
+    ```
+  - Build without Cairo, Pango, or HarfBuzz system libraries at all:
+    ```sh
+    cargo build --release --no-default-features --features wayland,vello,history,logging
+    ```
 
 **Note on binary name:** the installed binary is named `tofi`, the same as the upstream C program. Installing both will cause a PATH conflict — ensure only one is on your `PATH` at a time, or install one under a distinct prefix.
 

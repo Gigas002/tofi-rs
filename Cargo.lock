@@ -1339,6 +1339,7 @@ dependencies = [
  "thiserror",
  "tofi-rs-gui-cairo",
  "tofi-rs-gui-ui",
+ "tofi-rs-gui-vello",
  "tofi-rs-wayland",
  "toml",
  "tracing",

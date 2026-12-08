@@ -25,7 +25,7 @@ mod tests;
 /// feature was enabled at all.
 pub(crate) fn resolve_renderer(requested: Option<RendererKind>) -> Result<RendererKind, RunError> {
     let has_cairo = cfg!(feature = "cairo");
-    let has_vello = false; // Enabled in step 2.3 when `vello` feature is wired.
+    let has_vello = cfg!(feature = "vello");
 
     match requested {
         Some(RendererKind::Cairo) if has_cairo => Ok(RendererKind::Cairo),
@@ -38,7 +38,8 @@ pub(crate) fn resolve_renderer(requested: Option<RendererKind>) -> Result<Render
         None if has_cairo => Ok(RendererKind::Cairo),
         None if has_vello => Ok(RendererKind::Vello),
         None => Err(RunError::Renderer(
-            "no renderer is enabled in this build; rebuild with --features cairo".to_owned(),
+            "no renderer is enabled in this build; rebuild with --features cairo or --features vello"
+                .to_owned(),
         )),
     }
 }
@@ -47,7 +48,10 @@ pub(crate) fn resolve_renderer(requested: Option<RendererKind>) -> Result<Render
 pub(crate) enum ActivePainter {
     /// Default Cairo + Pango renderer.
     #[cfg(feature = "cairo")]
-    Cairo(tofi_rs_gui_cairo::molecules::launcher::Launcher),
+    Cairo(Box<tofi_rs_gui_cairo::molecules::launcher::Launcher>),
+    /// Opt-in pure-Rust `vello_cpu` + Parley renderer.
+    #[cfg(feature = "vello")]
+    Vello(Box<tofi_rs_gui_vello::molecules::launcher::Launcher>),
 }
 
 impl ActivePainter {
@@ -66,7 +70,7 @@ impl ActivePainter {
         logical: (u32, u32),
         look: Look,
     ) -> Result<Self, RunError> {
-        #[cfg(not(feature = "cairo"))]
+        #[cfg(not(any(feature = "cairo", feature = "vello")))]
         let _ = (data, width, height, scale_numerator, logical, look);
 
         match kind {
@@ -84,7 +88,23 @@ impl ActivePainter {
                     )
                 }
                 .map_err(RunError::Draw)?;
-                Ok(Self::Cairo(launcher))
+                Ok(Self::Cairo(Box::new(launcher)))
+            }
+            #[cfg(feature = "vello")]
+            RendererKind::Vello => {
+                // SAFETY: caller upholds the SHM pool lifetime and non-aliasing invariant.
+                let launcher = unsafe {
+                    tofi_rs_gui_vello::molecules::launcher::Launcher::new(
+                        data,
+                        width,
+                        height,
+                        scale_numerator,
+                        logical,
+                        look,
+                    )
+                }
+                .map_err(RunError::Draw)?;
+                Ok(Self::Vello(Box::new(launcher)))
             }
             #[allow(unreachable_patterns)]
             other => Err(RunError::Renderer(format!(
@@ -100,7 +120,9 @@ impl ActivePainter {
         match self {
             #[cfg(feature = "cairo")]
             Self::Cairo(l) => l.ready_index(),
-            #[cfg(not(feature = "cairo"))]
+            #[cfg(feature = "vello")]
+            Self::Vello(l) => l.ready_index(),
+            #[cfg(not(any(feature = "cairo", feature = "vello")))]
             _ => unreachable!(),
         }
     }
@@ -108,7 +130,7 @@ impl ActivePainter {
 
 impl Painter for ActivePainter {
     fn paint(&mut self, frame: &Frame<'_>) -> usize {
-        #[cfg(not(feature = "cairo"))]
+        #[cfg(not(any(feature = "cairo", feature = "vello")))]
         let _ = frame;
         match self {
             #[cfg(feature = "cairo")]
@@ -117,7 +139,13 @@ impl Painter for ActivePainter {
                 l.flush();
                 drawn
             }
-            #[cfg(not(feature = "cairo"))]
+            #[cfg(feature = "vello")]
+            Self::Vello(l) => {
+                let drawn = l.draw(frame);
+                l.flush();
+                drawn
+            }
+            #[cfg(not(any(feature = "cairo", feature = "vello")))]
             _ => unreachable!(),
         }
     }

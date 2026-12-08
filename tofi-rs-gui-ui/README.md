@@ -2,8 +2,8 @@
 
 tofi-rs's design system tokens and renderer contract: the launcher's look, frame payload,
 clip geometry, match highlighting, and error types. It has zero rendering dependencies and
-knows no domain types and no Wayland: renderer crates (`tofi-rs-gui-cairo`, ...) depend on
-it to draw the plain values it defines.
+knows no domain types and no Wayland: renderer crates (`tofi-rs-gui-cairo`,
+`tofi-rs-gui-vello`) depend on it to draw the plain values it defines.
 
 May depend on: no workspace crate; no restricted libraries
 ([docs/CRATES.md](../docs/CRATES.md)).
