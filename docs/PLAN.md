@@ -103,7 +103,7 @@ Steps:
       `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`; split `cairo`/`renderer` features,
       decouple `wayland`, and add `--renderer` / `[base].renderer`. Done when
       `scripts/gates.sh` passes at all three levels.
-- [ ] 2.2 Add `tofi-rs-gui-vello` (`vello_cpu` 0.5 + `parley` 0.14): double-buffered
+- [x] 2.2 Add `tofi-rs-gui-vello` (`vello_cpu` 0.5 + `parley` 0.14): double-buffered
       canvas over SHM (RGBA→BGRA swizzle), frame painting & clipping, Parley text
       layout/shaping, prompt/input/placeholder/hide_input, Bar/Block/Underscore cursors,
       vertical & horizontal results with auto-fit overflow, per-element text themes &
@@ -148,4 +148,10 @@ Steps:
   `find_match_position`, `ResolvedThemes`, `Error::Render`); decoupled `wayland` from
   `cairo` (with `renderer` alias); added `--renderer` / `[base].renderer` and
   `ActivePainter` / `resolve_renderer`. All gates (fmt, typos, crates, deny, clippy x3,
-  test x3, doc), wayland-only build, and 20x stress tests pass.
+  test x3, doc), wayland-only build, and 20x stress tests pass (e9ce1bb).
+- 2.2: added `tofi-rs-gui-vello` (`vello_cpu` 0.5 + `parley` 0.14) with double-buffered
+  SHM `Canvas` (in-place RGBA8→ARGB8888 swizzle), opaque/translucent frame & rounded
+  corner painting, Pango/CSS font/feature/variation/file-path parsing, Parley text layout
+  with `WhiteSpaceCollapse::Preserve` and `full_width`, Bar/Block/Underscore cursors,
+  vertical/horizontal auto-fit overflow, themed backgrounds with negative fill-to-edge
+  padding, selection match highlight, and 25 unit tests.

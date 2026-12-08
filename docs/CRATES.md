@@ -20,6 +20,7 @@ flowchart TD
     end
     subgraph l1 [Renderers: one toolkit each]
         tofi_rs_gui_cairo[tofi-rs-gui-cairo]
+        tofi_rs_gui_vello[tofi-rs-gui-vello]
     end
     subgraph l2 [Design system: tokens and contract]
         tofi_rs_gui_ui[tofi-rs-gui-ui]
@@ -36,6 +37,7 @@ flowchart TD
     tofi_rs --> tofi_rs_gui_ui
     tofi_rs --> tofi_rs_gui_cairo
     tofi_rs_gui_cairo --> tofi_rs_gui_ui
+    tofi_rs_gui_vello --> tofi_rs_gui_ui
 ```
 
 ## The rules
@@ -47,6 +49,7 @@ flowchart TD
 | `tofi-rs-wayland` |  |  | `wayland-client`, `wayland-protocols`, `wayland-protocols-wlr`, `xkbcommon` |
 | `tofi-rs-gui-ui` |  |  |  |
 | `tofi-rs-gui-cairo` | `tofi-rs-gui-ui` |  | `cairo-rs`, `pango`, `pangocairo` |
+| `tofi-rs-gui-vello` | `tofi-rs-gui-ui` |  | `parley`, `vello_cpu` |
 | `tofi-rs` | `libtofi-rs`, `tofi-rs-gui-ui`, `tofi-rs-gui-cairo`, `tofi-rs-wayland` | `wayland-client`, `xkbcommon` | `clap`, `toml`, `tracing-subscriber` |
 <!-- crates:end -->
 
@@ -58,7 +61,7 @@ flowchart TD
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
   §10. The restricted libraries:
   <!-- restricted:begin -->
-  `cairo-rs`, `clap`, `crossterm`, `dirs`, `pango`, `pangocairo`, `ratatui`, `serde_json`, `toml`, `tracing-subscriber`, `wayland-client`, `wayland-protocols`, `wayland-protocols-wlr`, `xkbcommon`
+  `cairo-rs`, `clap`, `crossterm`, `dirs`, `pango`, `pangocairo`, `parley`, `ratatui`, `serde_json`, `toml`, `tracing-subscriber`, `vello_cpu`, `wayland-client`, `wayland-protocols`, `wayland-protocols-wlr`, `xkbcommon`
   <!-- restricted:end -->
 - A table lists what is **allowed**, not what is used: an edge can be added here before
   its first use.
@@ -71,6 +74,7 @@ flowchart TD
 | `tofi-rs-wayland` | Platform (Wayland) | The Wayland connection: layer-shell surface, shared-memory buffers, scaling, keyboard input as plain events | matching, the look |
 | `tofi-rs-gui-ui` | Design system (tokens & contract) | The look (`tokens`: colours, fonts, spacing, resolved themes), backend-neutral `Frame`, `Clip`, frame clip geometry, match-highlight lookup, and `Error`; zero rendering dependencies | domain types, Wayland, rendering libraries |
 | `tofi-rs-gui-cairo` | Renderer (Cairo + Pango) | Double-buffered Cairo canvas, frame painting and clipping, and Pango text layout/painting for the launcher | domain types, the Wayland connection |
+| `tofi-rs-gui-vello` | Renderer (`vello_cpu` + Parley) | Pure-Rust double-buffered `vello_cpu` canvas, frame painting and clipping, and Parley text layout/painting for the launcher | domain types, the Wayland connection |
 | `tofi-rs` | Frontend | The binary: cli, config, settings, logger, history, the loop, the launcher's screen (state, view model, view) | matching rules, protocol code |
 
 **Headless first**: everything tofi-rs does runs without a UI, so every frontend and the

@@ -167,3 +167,22 @@ compile-time priority with no `--renderer` flag (enabling `--features vello` wou
 silently change default behaviour or be unreachable in `--all-features`). **Cost**: two
 extra workspace crates (manifests, READMEs, CI coverage entries) and making shared layout
 helpers `pub` on the unpublished `tofi-rs-gui-ui` crate.
+
+## 2026-12-08 `vello_cpu` 0.5 and `parley` 0.14 dependencies (`tofi-rs-gui-vello`)
+
+**Decision**: `tofi-rs-gui-vello` depends on `vello_cpu = "0.5"` (`default-features = false`,
+features `["std", "text", "u8_pipeline"]`) and `parley = "0.14"` (`default-features = false`,
+features `["system"]`), and `deny.toml` allows the permissive `ISC` license (used by
+`libloading`, pulled in by `fontique` / `yeslogic-fontconfig-sys` to dynamically load
+`libfontconfig` at runtime without compile-time C headers). **Why**: provides a pure-Rust
+CPU 2D vector and text rendering stack (Linebender ecosystem) with zero Cairo, Pango, or
+HarfBuzz C dependencies, SIMD acceleration (`u8_pipeline`), OpenType shaping (`harfrust`),
+variable fonts, font features, and glyph hinting (`glifo`/`skrifa`). `png` and
+`multithreading` are omitted from `vello_cpu` (no PNG glyph decoding needed; avoids Rayon
+thread-pool startup cost on a short-lived launcher); `complex-scripts` is omitted from
+`parley` (entries are single-line labels, so multi-megabyte line-break dictionaries add
+nothing). **Alternatives**: `tiny-skia` + `cosmic-text` (the user specifically requested
+`vello_cpu` + `parley`); enabling `vello_cpu/multithreading` (higher startup overhead for
+a single-window launcher). **Cost**: adds ~75 crates to `Cargo.lock` and increases binary
+size when the opt-in `vello` feature is enabled (measured in Milestone 2 verification);
+`parley 0.14` requires Rust 1.96+.

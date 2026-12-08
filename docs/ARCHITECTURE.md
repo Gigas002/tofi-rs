@@ -14,6 +14,7 @@ onto this repository.
 | `tofi-rs-wayland` | Platform (Wayland) | The Wayland connection: layer-shell surface, shared-memory buffers, scaling, keyboard input as plain events |
 | `tofi-rs-gui-ui` | Design system (tokens & contract) | The look (`tokens`: colours, fonts, spacing, resolved themes), backend-neutral `Frame`, `Clip`, frame clip geometry, match-highlight lookup, and `Error`; zero rendering dependencies |
 | `tofi-rs-gui-cairo` | Renderer (Cairo + Pango) | Double-buffered Cairo canvas, frame painting and clipping, and Pango text layout/painting for the launcher |
+| `tofi-rs-gui-vello` | Renderer (`vello_cpu` + Parley) | Pure-Rust double-buffered `vello_cpu` canvas, frame painting and clipping, and Parley text layout/painting for the launcher |
 | `tofi-rs` | Frontend | The binary: cli, config, settings, logger, history, the loop, the launcher's screen (state, view model, view) |
 
 What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit at the
