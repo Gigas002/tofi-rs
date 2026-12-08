@@ -738,7 +738,7 @@ dependencies = [
 
 [[package]]
 name = "libtofi-rs"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "rustix",
  "tempfile",
@@ -1326,7 +1326,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tofi-rs"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "clap",
  "clap_complete",
@@ -1351,7 +1351,7 @@ dependencies = [
 
 [[package]]
 name = "tofi-rs-gui-cairo"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "cairo-rs",
  "pango",
@@ -1362,14 +1362,14 @@ dependencies = [
 
 [[package]]
 name = "tofi-rs-gui-ui"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "tofi-rs-gui-vello"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "parley",
  "tofi-rs-gui-ui",
@@ -1379,7 +1379,7 @@ dependencies = [
 
 [[package]]
 name = "tofi-rs-wayland"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "rustix",
  "thiserror",
