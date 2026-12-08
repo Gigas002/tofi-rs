@@ -796,6 +796,7 @@ dependencies = [
  "serde_ignored",
  "tempfile",
  "thiserror",
+ "tofi-rs-gui-cairo",
  "tofi-rs-gui-ui",
  "tofi-rs-wayland",
  "toml",
@@ -807,14 +808,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "tofi-rs-gui-ui"
+name = "tofi-rs-gui-cairo"
 version = "1.2.0"
 dependencies = [
  "cairo-rs",
  "pango",
  "pangocairo",
- "thiserror",
+ "tofi-rs-gui-ui",
  "tracing",
+]
+
+[[package]]
+name = "tofi-rs-gui-ui"
+version = "1.2.0"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]

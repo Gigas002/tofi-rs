@@ -1,6 +1,5 @@
 use super::*;
 
-#[cfg_attr(not(feature = "renderer"), allow(dead_code))]
 fn opaque(v: f32) -> Color {
     Color {
         r: v,
@@ -10,7 +9,6 @@ fn opaque(v: f32) -> Color {
     }
 }
 
-#[cfg(feature = "renderer")]
 #[test]
 fn a_text_theme_falls_back_field_by_field() {
     let fallback = ResolvedTextTheme {
@@ -34,6 +32,24 @@ fn a_text_theme_falls_back_field_by_field() {
     assert_eq!(resolved.background_color, opaque(0.0));
     assert_eq!(resolved.padding.left, 4);
     assert_eq!(resolved.background_corner_radius, 9);
+}
+
+#[test]
+fn resolved_themes_inherit_alternate_from_default_result() {
+    let custom = opaque(0.75);
+    let look = Look {
+        default_result_theme: TextTheme {
+            foreground_color: Some(custom),
+            background_corner_radius: Some(6),
+            ..TextTheme::default()
+        },
+        ..Look::default()
+    };
+    let resolved = ResolvedThemes::from_look(&look);
+    assert_eq!(resolved.default_result.foreground_color, custom);
+    assert_eq!(resolved.alternate_result.foreground_color, custom);
+    assert_eq!(resolved.alternate_result.background_corner_radius, 6);
+    assert_eq!(resolved.prompt.foreground_color, look.foreground_color);
 }
 
 #[test]

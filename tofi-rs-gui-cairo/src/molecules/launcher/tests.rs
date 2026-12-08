@@ -3,8 +3,10 @@
 // The workspace denies unsafe code; the tests draw into their own buffers (DECISIONS.md).
 #![allow(unsafe_code)]
 
+use tofi_rs_gui_ui::Result;
+use tofi_rs_gui_ui::tokens::look::Look;
+
 use super::{Frame, Launcher};
-use crate::tokens::look::Look;
 
 /// A launcher with the state a test sets, drawn by [`Harness::update`].
 struct Harness {
@@ -21,7 +23,7 @@ impl Harness {
     /// # Safety
     ///
     /// As [`Launcher::new`].
-    unsafe fn new(data: *mut u8, w: u32, h: u32, scale: u32, look: Look) -> crate::Result<Self> {
+    unsafe fn new(data: *mut u8, w: u32, h: u32, scale: u32, look: Look) -> Result<Self> {
         let logical = |n: u32| ((n as f64) * (120.0 / scale as f64) + 1e-6).round() as u32;
         // SAFETY: the caller's guarantee, passed on.
         let launcher = unsafe { Launcher::new(data, w, h, scale, (logical(w), logical(h)), look) }?;
@@ -223,7 +225,7 @@ fn entry_update_hide_input() {
 /// Selection highlight with non-transparent color triggers render_selected_result.
 #[test]
 fn entry_update_with_selection_highlight() {
-    use crate::tokens::color::Color;
+    use tofi_rs_gui_ui::tokens::color::Color;
     let (w, h) = (600u32, 400u32);
     let mut buf = make_buf(w, h);
     let config = Look {
@@ -302,7 +304,7 @@ fn entry_update_cursor_middle() {
 /// Block cursor style renders without panic.
 #[test]
 fn entry_update_block_cursor() {
-    use crate::tokens::look::{CursorStyle, CursorTheme};
+    use tofi_rs_gui_ui::tokens::look::{CursorStyle, CursorTheme};
     let (w, h) = (400u32, 200u32);
     let mut buf = make_buf(w, h);
     let config = Look {
@@ -335,7 +337,7 @@ fn entry_update_block_cursor() {
 /// Underscore cursor style renders without panic.
 #[test]
 fn entry_update_underscore_cursor() {
-    use crate::tokens::look::{CursorStyle, CursorTheme};
+    use tofi_rs_gui_ui::tokens::look::{CursorStyle, CursorTheme};
     let (w, h) = (400u32, 200u32);
     let mut buf = make_buf(w, h);
     let config = Look {
@@ -368,8 +370,8 @@ fn entry_update_underscore_cursor() {
 /// Selection theme with a non-transparent background exercises the themed background path.
 #[test]
 fn entry_update_selection_theme_with_background() {
-    use crate::tokens::color::Color;
-    use crate::tokens::look::TextTheme;
+    use tofi_rs_gui_ui::tokens::color::Color;
+    use tofi_rs_gui_ui::tokens::look::TextTheme;
     let (w, h) = (600u32, 400u32);
     let mut buf = make_buf(w, h);
     let config = Look {

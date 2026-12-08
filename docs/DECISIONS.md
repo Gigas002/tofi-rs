@@ -144,3 +144,26 @@ refiltering for the input typed so far; events after it in the batch are not app
 the list as last drawn, so "gi⏎" in one batch launched the first entry instead of gimp.
 C tofi filters in its key handler, so Enter there always chose from what was typed. This
 replaces the 1.4 note above that kept the old behavior.
+
+## 2026-12-08 Separate renderer crates (`tofi-rs-gui-ui` + `tofi-rs-gui-cairo` + `tofi-rs-gui-vello`) and runtime selection
+
+**Decision** (the user, through the QA selector): split rendering out of `tofi-rs-gui-ui`
+into one crate per rendering toolkit (`tofi-rs-gui-cairo` for Cairo + Pango,
+`tofi-rs-gui-vello` for `vello_cpu` + `parley`), keeping `tofi-rs-gui-ui` as the
+zero-rendering-dependency tokens and contract crate (`Color`, `Look`, resolved themes,
+`Frame`, `Clip`, `clip_geometry`, `find_match_position`, `Error::Render`). In `tofi-rs`,
+decouple `wayland` from `cairo`, make `cairo` the default renderer with `renderer` as a
+backwards-compatibility alias, make `vello` an opt-in feature, and select between compiled
+backends at runtime with `--renderer <cairo|vello>` / `[base].renderer` (defaulting to
+`cairo` when both are compiled, or the sole compiled backend otherwise; requesting an
+uncompiled backend or building `wayland` with no renderer fails cleanly at start-up naming
+the missing Cargo feature). **Why**: the compiler and `scripts/check_crates.py` enforce
+strict toolkit isolation even under `--all-features`; `tofi-rs-gui-ui` needs no feature
+flags or `unsafe`; users can build a Cairo-free binary with
+`--no-default-features --features wayland,vello,history,logging` or compare both renderers
+side by side in one binary. **Alternatives**: both backends inside `tofi-rs-gui-ui` behind
+Cargo features (no crate-level isolation under `--all-features`, feature-gating clutter);
+compile-time priority with no `--renderer` flag (enabling `--features vello` would either
+silently change default behaviour or be unreachable in `--all-features`). **Cost**: two
+extra workspace crates (manifests, READMEs, CI coverage entries) and making shared layout
+helpers `pub` on the unpublished `tofi-rs-gui-ui` crate.

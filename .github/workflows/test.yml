@@ -47,6 +47,9 @@ jobs:
       - name: Generate coverage report (tofi-rs-gui-ui)
         run: |
           cargo llvm-cov --all-features -p tofi-rs-gui-ui --lcov --output-path lcov-tofi-rs-gui-ui.info
+      - name: Generate coverage report (tofi-rs-gui-cairo)
+        run: |
+          cargo llvm-cov --all-features -p tofi-rs-gui-cairo --lcov --output-path lcov-tofi-rs-gui-cairo.info
       - name: Generate coverage report (tofi-rs-wayland)
         run: |
           cargo llvm-cov --all-features -p tofi-rs-wayland --lcov --output-path lcov-tofi-rs-wayland.info
@@ -69,6 +72,16 @@ jobs:
           files: ./lcov-tofi-rs-gui-ui.info
           flags: tofi-rs-gui-ui
           name: tofi-rs-gui-ui
+          fail_ci_if_error: false
+          verbose: true
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      - name: Upload tofi-rs-gui-cairo coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          files: ./lcov-tofi-rs-gui-cairo.info
+          flags: tofi-rs-gui-cairo
+          name: tofi-rs-gui-cairo
           fail_ci_if_error: false
           verbose: true
         env:

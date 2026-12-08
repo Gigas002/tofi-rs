@@ -151,3 +151,15 @@ fn mode_absent_is_none() {
     let cli = Cli::try_parse_from(["tofi"]).unwrap();
     assert_eq!(cli.mode, None);
 }
+
+#[test]
+fn renderer_flag_parsed() {
+    let cli = Cli::try_parse_from(["tofi", "--renderer", "vello"]).unwrap();
+    assert_eq!(cli.renderer.as_deref(), Some("vello"));
+}
+
+#[test]
+fn renderer_absent_is_none() {
+    let cli = Cli::try_parse_from(["tofi"]).unwrap();
+    assert_eq!(cli.renderer, None);
+}

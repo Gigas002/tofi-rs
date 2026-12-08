@@ -115,11 +115,13 @@ fn fail(error: &RunError) -> ExitCode {
 #[cfg(feature = "wayland")]
 #[allow(unsafe_code)]
 fn run(settings: Settings) -> Result<bool, RunError> {
-    use tofi_rs_gui_ui::molecules::launcher::Launcher;
     use tofi_rs_wayland::scale::scale_apply_inverse;
 
     use crate::screens::launcher::{LauncherScreen, Options, view};
     use crate::settings::LaunchMode;
+
+    let renderer = painter::resolve_renderer(settings.renderer)?;
+    tracing::info!(renderer = renderer.as_str(), "selected renderer");
 
     tracing::debug!("connecting to Wayland");
     let (state, queue) = tofi_rs_wayland::connect().map_err(RunError::Connect)?;
@@ -181,8 +183,9 @@ fn run(settings: Settings) -> Result<bool, RunError> {
     );
     // SAFETY: the SHM pool holds both frames and lives in `platform` for the whole run,
     // longer than the painter; nothing else writes to it while the painter lives.
-    let mut painter = unsafe { Launcher::new(data_ptr, phys_w, phys_h, scale_num, logical, look) }
-        .map_err(RunError::Draw)?;
+    let mut painter = unsafe {
+        painter::ActivePainter::new(renderer, data_ptr, phys_w, phys_h, scale_num, logical, look)
+    }?;
 
     let (all, drun_entries) = entries::load(mode, &settings);
     tracing::debug!(count = all.len(), "entries loaded");

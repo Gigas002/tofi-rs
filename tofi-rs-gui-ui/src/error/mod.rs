@@ -1,4 +1,4 @@
-//! What drawing can fail with.
+//! What drawing or colour parsing can fail with.
 
 use thiserror::Error;
 
@@ -6,9 +6,9 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// Cairo or Pango failed; the text says at what.
+    /// A renderer backend failed; the text says at what.
     #[error("Renderer error: {0}")]
-    Cairo(String),
+    Render(String),
 
     /// A colour string that is not `RGB`, `RGBA`, `RRGGBB` or `RRGGBBAA` hex.
     #[error("Invalid value: {0}")]

@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use tofi_rs_gui_ui::molecules::launcher::Frame;
+use tofi_rs_gui_ui::layout::Frame;
 use tofi_rs_wayland::Event;
 
 use crate::error::RunError;

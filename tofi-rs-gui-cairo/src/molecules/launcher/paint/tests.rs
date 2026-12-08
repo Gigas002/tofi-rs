@@ -1,4 +1,4 @@
-use super::find_match_position;
+use tofi_rs_gui_ui::layout::find_match_position;
 
 #[test]
 fn empty_needle_returns_none() {

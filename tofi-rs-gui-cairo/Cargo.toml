@@ -1,0 +1,21 @@
+[package]
+name = "tofi-rs-gui-cairo"
+version.workspace = true
+description = "Cairo and Pango renderer for the tofi-rs Wayland launcher"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["wayland", "launcher", "tofi", "cairo", "pango"]
+categories = ["gui"]
+readme = "README.md"
+
+[lints]
+workspace = true
+
+[dependencies]
+tofi-rs-gui-ui = { path = "../tofi-rs-gui-ui" }
+tracing = "0.1"
+# All three share the same gtk-rs minor (0.22) so version resolution is consistent.
+cairo-rs = "0.22"
+pango = { version = "0.22", features = ["v1_42"] }
+pangocairo = "0.22"

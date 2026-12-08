@@ -1,7 +1,7 @@
 //! End-to-end tests: tofi in a headless sway, driven by a virtual keyboard.
 //!
 //! See `common/mod.rs` for the harness; without `sway` these are skipped.
-#![cfg(all(feature = "wayland", feature = "renderer"))]
+#![cfg(all(feature = "wayland", feature = "cairo"))]
 
 mod common;
 

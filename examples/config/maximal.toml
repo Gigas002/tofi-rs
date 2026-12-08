@@ -5,6 +5,9 @@
 # Launch mode: "drun", "run", or "dmenu".
 mode = "drun"
 
+# Rendering backend: "cairo" or "vello".
+renderer = "cairo"
+
 # Theme file: plain name looks in ~/.config/tofi/themes/
 theme = "theme.toml"
 

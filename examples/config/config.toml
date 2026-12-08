@@ -3,6 +3,10 @@
 # Can be provided via CLI: tofi --mode <name>
 # mode = "drun"
 
+# Rendering backend: "cairo" (default) or "vello" (when compiled with --features vello).
+# Can be provided via CLI: tofi --renderer <name>
+# renderer = "cairo"
+
 # Theme file to load. A plain filename is looked up in ~/.config/tofi/themes/;
 # a path that contains "/" is resolved relative to this config file's directory.
 # Can also be provided via CLI: tofi --theme <path>

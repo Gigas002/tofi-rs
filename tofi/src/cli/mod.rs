@@ -37,6 +37,10 @@ pub struct Cli {
     #[arg(long, value_name = "MODE")]
     pub mode: Option<String>,
 
+    /// Rendering backend: cairo or vello (defaults to the compiled default).
+    #[arg(long, value_name = "RENDERER")]
+    pub renderer: Option<String>,
+
     /// Output to appear on (empty = compositor default).
     #[arg(short = 'o', long, value_name = "NAME")]
     pub output: Option<String>,

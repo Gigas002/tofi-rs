@@ -99,7 +99,7 @@ Agreed decisions (the user, 2026-12-08, QA selector):
 
 Steps:
 
-- [ ] 2.1 Extract `tofi-rs-gui-cairo` from `tofi-rs-gui-ui`; update `docs/CRATES.md`,
+- [x] 2.1 Extract `tofi-rs-gui-cairo` from `tofi-rs-gui-ui`; update `docs/CRATES.md`,
       `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`; split `cairo`/`renderer` features,
       decouple `wayland`, and add `--renderer` / `[base].renderer`. Done when
       `scripts/gates.sh` passes at all three levels.
@@ -143,3 +143,9 @@ Steps:
 - 1.6: `scripts/` from the template (gates.sh, check_crates.py, stress.sh, coverage.sh,
   measure.py); the crates job in CI; release binaries stripped; §0's Migration pending
   emptied; AGENTS.md's commands.
+- 2.1: extracted `tofi-rs-gui-cairo` from `tofi-rs-gui-ui` (`tofi-rs-gui-ui` now has zero
+  rendering deps, zero unsafe, and holds shared tokens, `Frame`, `Clip`, `clip_geometry`,
+  `find_match_position`, `ResolvedThemes`, `Error::Render`); decoupled `wayland` from
+  `cairo` (with `renderer` alias); added `--renderer` / `[base].renderer` and
+  `ActivePainter` / `resolve_renderer`. All gates (fmt, typos, crates, deny, clippy x3,
+  test x3, doc), wayland-only build, and 20x stress tests pass.
