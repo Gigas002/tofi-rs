@@ -16,7 +16,7 @@ workspace = true
 thiserror = "2"
 unicode-normalization = "0.1"
 rustix = { version = "1", features = ["fs"] }
-walkdir = "2"
+walkdir = "3"
 tracing = "0.1"
 
 [dev-dependencies]
