@@ -287,3 +287,10 @@ template's other projects. `libtofi/` and `tofi/` became `crates/libtofi-rs/` an
 chose the template's names for this project. crates.io keeps `libtofi-rs` at its last
 version; `tofi-rs-core` is a new name there. **Alternatives**: keep `libtofi-rs` (no
 rename for dependents, but unlike the template).
+
+## 2026-12-21 crates.io publishing off for now
+
+**Decision**: `deploy.yml`'s crates.io job is commented out; a tag makes the GitHub
+release only. **Why**: the user stopped crates.io publishing until they decide what
+happens there to the renamed crates. **Alternatives**: keep publishing (it would publish
+the new names before that decision).
