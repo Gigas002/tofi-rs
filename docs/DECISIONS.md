@@ -303,3 +303,38 @@ moved from `docs/CRATES.md` to `crates/README.md`, where the template keeps them
 rules are what that README says, so one file holds them. **Alternatives**: keep
 `docs/CRATES.md` and add a short `crates/README.md` pointing to it (two files to keep in
 step).
+
+## 2026-12-22 The Wayland connection on smithay-client-toolkit
+
+**Decision** (the user, through the QA selector): `tofi-rs-wayland` is built on
+`smithay-client-toolkit` 0.21 (default features off: no calloop, no xkbcommon) where it
+has a module (registry, compositor, outputs with `zxdg_output_v1`, seat and pointer,
+layer shell, shared memory, cursor shape, data device), and dispatches the rest raw:
+`wp_fractional_scale_v1` and `wp_viewporter` (sctk has neither) and `wl_keyboard` (sctk's
+needs its xkbcommon feature and repeats keys only through calloop; tofi-rs keeps its own
+keymap, repeat timer and physical keybindings). Globals are bound at sctk's highest
+versions: `wl_compositor` 6 (was 4), `wl_seat` 10 (was 7), `zwlr_layer_shell_v1` 4 (was
+3); `wl_output` 4, `zxdg_output_manager_v1` 3 and `wl_data_device_manager` 3 as before;
+`wp_cursor_shape_manager_v1` is new.
+
+What changes with it:
+- **Integer scale**: without a fractional scale, the buffer follows the scale the
+  compositor prefers for the surface (`wl_surface.preferred_buffer_scale`, or the outputs
+  it is on, as sctk tracks it) before the target output's `wl_output.scale`.
+- **Cursor**: on enter, the pointer is set to the default arrow through
+  `wp_cursor_shape_v1` when the compositor has it and `hide_cursor` is off; before, it kept
+  whatever cursor it came with.
+- **Clipboard**: the selection offer is sctk's: a replaced offer is destroyed, and a
+  drag-and-drop offer no longer replaces the clipboard's (both noted in AUDIT.md).
+- **Buffers**: the pool is sctk's `RawPool`; the pool and both buffers are destroyed with
+  it. The two buffers still alternate without waiting for `wl_buffer.release`.
+- **API** (breaking for code using `tofi-rs-wayland` directly): `Anchor` is sctk's
+  (`Anchor::TOP`…), `WaylandState`'s compositor, shm and layer shell are sctk's states
+  instead of options, `ShmPool` has no type parameter, `SurfaceState::layer_surface` is a
+  sctk `LayerSurface`.
+
+**Why**: the user's choice: less protocol code to keep (sctk does the binding, the
+outputs, the configure acks, the offers and the pointer frames), at sctk's protocol
+versions. **Alternatives**: keeping the raw `wayland-client` code. **Cost**: a dependency
+with its own release pace; `tofi-rs-wayland` no longer depends on `wayland-protocols-wlr`
+or rustix's `mm`.
