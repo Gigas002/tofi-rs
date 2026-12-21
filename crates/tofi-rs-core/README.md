@@ -4,7 +4,7 @@ tofi-rs's library: what the launcher shows and how it matches, without a window.
 `tofi` binary builds on it. The Wayland connection is `tofi-rs-wayland`'s, drawing
 `tofi-rs-gui-ui`'s.
 
-May depend on: no workspace crate ([docs/CRATES.md](../../docs/CRATES.md)).
+May depend on: no workspace crate ([crates/README.md](../README.md)).
 
 | Module | What |
 | ------ | ---- |

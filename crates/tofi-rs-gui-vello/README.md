@@ -6,7 +6,7 @@ launcher from `tofi-rs-gui-ui`'s `Look` and `Frame` onto a double-buffered ARGB8
 canvas over caller-owned memory. Knows no domain types and no Wayland.
 
 May depend on: `tofi-rs-gui-ui`; restricted libraries: `parley`, `vello_cpu`
-([docs/CRATES.md](../../docs/CRATES.md)).
+([crates/README.md](../README.md)).
 
 | Module | What |
 | ------ | ---- |

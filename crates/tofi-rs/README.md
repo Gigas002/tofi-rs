@@ -5,7 +5,7 @@ it is in the [README](../../README.md).
 
 May depend on: `tofi-rs-core`, `tofi-rs-gui-ui`, `tofi-rs-gui-cairo`, `tofi-rs-gui-vello`,
 `tofi-rs-wayland`; restricted libraries: `clap`, `toml`, `tracing-subscriber`
-([docs/CRATES.md](../../docs/CRATES.md)).
+([crates/README.md](../README.md)).
 
 | Module | What |
 | ------ | ---- |

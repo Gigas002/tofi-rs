@@ -7,7 +7,7 @@ modifiers, repeat) and the clipboard, and queues key presses and pasted text as 
 
 May depend on: no workspace crate; restricted libraries: `wayland-client`,
 `wayland-protocols`, `wayland-protocols-wlr`, `xkbcommon`
-([docs/CRATES.md](../../docs/CRATES.md)).
+([crates/README.md](../README.md)).
 
 | Module | What |
 | ------ | ---- |

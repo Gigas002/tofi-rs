@@ -49,7 +49,7 @@ exit codes. Logs keep their messages; their targets name the new crates.
 | tofi-rs | `screens/launcher/` | State (input, cursor, results, selection, paging); `keys/`; `view_model/`; `view/` |
 | tofi-rs | `app/` | Start-up (outputs, sizes, entries for the mode, history), the real ports, submitting |
 
-**Crate rules**: [CRATES.md](CRATES.md) as agreed, except that the lock stays in
+**Crate rules**: [CRATES.md](../crates/README.md) as agreed, except that the lock stays in
 libtofi-rs.
 
 **Screens**: one, the launcher.
