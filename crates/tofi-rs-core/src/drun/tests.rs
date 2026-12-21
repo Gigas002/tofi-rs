@@ -1,4 +1,4 @@
-//! Unit tests for `libtofi::drun`.
+//! Unit tests for `tofi_rs_core::drun`.
 // The workspace denies unsafe code; override here because tests
 // need unsafe {{std::env::set_var}} / {{remove_var}} (made unsafe in Rust 1.87).
 #![allow(unsafe_code)]

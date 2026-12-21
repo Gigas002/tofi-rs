@@ -1,6 +1,6 @@
 //! What the design system draws for the launcher: its state as plain values.
 
-use libtofi_rs::entry::Entry;
+use tofi_rs_core::entry::Entry;
 use tofi_rs_gui_ui::layout::Frame;
 
 #[cfg(test)]

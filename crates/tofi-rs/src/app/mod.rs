@@ -55,7 +55,7 @@ pub fn main() -> ExitCode {
     }
 
     // Only one launcher at a time; printing completions doesn't count.
-    let _lock = match libtofi_rs::lock::try_acquire_default() {
+    let _lock = match tofi_rs_core::lock::try_acquire_default() {
         Ok(Some(lock)) => lock,
         Ok(None) => {
             tracing::warn!("Another tofi instance is already running");

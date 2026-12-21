@@ -38,7 +38,7 @@ pub(crate) fn carry_out(choice: Choice, settings: &Settings, mode: LaunchMode) {
     let _ = (result, mode);
 }
 
-fn launch(entry: &libtofi_rs::drun::DesktopEntry, terminal: Option<&str>) {
+fn launch(entry: &tofi_rs_core::drun::DesktopEntry, terminal: Option<&str>) {
     let argv = launch_argv(entry, terminal);
     let Some((program, args)) = argv.split_first() else {
         tracing::error!("Empty exec command for '{}'", entry.name);
@@ -53,13 +53,13 @@ fn launch(entry: &libtofi_rs::drun::DesktopEntry, terminal: Option<&str>) {
 /// Build the argument vector for `entry`, prefixing the terminal command
 /// (default `xterm`) when the entry has `Terminal=true`.
 pub(crate) fn launch_argv(
-    entry: &libtofi_rs::drun::DesktopEntry,
+    entry: &tofi_rs_core::drun::DesktopEntry,
     terminal: Option<&str>,
 ) -> Vec<String> {
-    let mut argv = libtofi_rs::drun::exec_args(entry);
+    let mut argv = tofi_rs_core::drun::exec_args(entry);
     if entry.terminal {
         let term = terminal.filter(|t| !t.is_empty()).unwrap_or("xterm");
-        let mut term_argv = libtofi_rs::drun::split_args(term);
+        let mut term_argv = tofi_rs_core::drun::split_args(term);
         term_argv.append(&mut argv);
         argv = term_argv;
     }

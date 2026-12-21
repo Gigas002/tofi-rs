@@ -218,7 +218,7 @@ fn defaults_can_be_named() {
     assert_eq!(parse_cursor_kind("bar"), Some(CursorKind::Bar));
     assert_eq!(
         parse_algorithm("normal"),
-        Some(libtofi_rs::matching::MatchingAlgorithm::Normal)
+        Some(tofi_rs_core::matching::MatchingAlgorithm::Normal)
     );
     assert_eq!(parse_horizontal("vertical"), Some(false));
     assert_eq!(parse_anchor("Top-Left"), Some(Anchor::TopLeft));

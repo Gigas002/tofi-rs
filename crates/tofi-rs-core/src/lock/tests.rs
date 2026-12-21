@@ -1,4 +1,4 @@
-//! Unit tests for `libtofi::lock`.
+//! Unit tests for `tofi_rs_core::lock`.
 
 use super::*;
 

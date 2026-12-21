@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 #[test]
 fn completions_work_while_another_tofi_holds_the_lock() {
     let dir = tempfile::tempdir().unwrap();
-    let held = libtofi_rs::lock::try_acquire(&dir.path().join("tofi.lock"))
+    let held = tofi_rs_core::lock::try_acquire(&dir.path().join("tofi.lock"))
         .unwrap()
         .expect("the lock is free");
     let out = Command::new(env!("CARGO_BIN_EXE_tofi"))

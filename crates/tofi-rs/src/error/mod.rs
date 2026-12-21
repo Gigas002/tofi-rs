@@ -7,7 +7,7 @@ use thiserror::Error;
 pub enum RunError {
     /// The single-instance lock could not be checked.
     #[error("cannot check for another running tofi: {0}")]
-    Lock(libtofi_rs::Error),
+    Lock(tofi_rs_core::Error),
     /// No Wayland compositor could be reached, or it lacks what tofi needs.
     #[cfg(feature = "wayland")]
     #[error("cannot connect to Wayland: {0}")]

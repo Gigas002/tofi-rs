@@ -1,4 +1,4 @@
-//! Library-wide error type (`libtofi::Error`) and `Result` alias.
+//! Library-wide error type (`tofi_rs_core::Error`) and `Result` alias.
 //!
 //! # Design
 //!
@@ -6,7 +6,7 @@
 
 use thiserror::Error;
 
-/// All errors that `libtofi-rs` may produce.
+/// All errors that `tofi-rs-core` may produce.
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum Error {

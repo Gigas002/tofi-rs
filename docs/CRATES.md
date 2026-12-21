@@ -28,10 +28,10 @@ flowchart TD
         tofi_rs_wayland[tofi-rs-wayland]
     end
     subgraph l4 [Domain and use cases]
-        libtofi_rs[libtofi-rs]
+        tofi_rs_core[tofi-rs-core]
     end
 
-    tofi_rs --> libtofi_rs
+    tofi_rs --> tofi_rs_core
     tofi_rs --> tofi_rs_wayland
     tofi_rs --> tofi_rs_gui_ui
     tofi_rs --> tofi_rs_gui_cairo
@@ -45,12 +45,12 @@ flowchart TD
 <!-- crates:begin -->
 | Crate | Depends on | Tests also use | Restricted dependencies |
 | ----- | ---------- | -------------- | ----------------------- |
-| `libtofi-rs` |  |  |  |
+| `tofi-rs-core` |  |  |  |
 | `tofi-rs-wayland` |  |  | `wayland-client`, `wayland-protocols`, `wayland-protocols-wlr`, `xkbcommon` |
 | `tofi-rs-gui-ui` |  |  |  |
 | `tofi-rs-gui-cairo` | `tofi-rs-gui-ui` |  | `cairo-rs`, `pango`, `pangocairo` |
 | `tofi-rs-gui-vello` | `tofi-rs-gui-ui` |  | `parley`, `vello_cpu` |
-| `tofi-rs` | `libtofi-rs`, `tofi-rs-gui-ui`, `tofi-rs-gui-cairo`, `tofi-rs-gui-vello`, `tofi-rs-wayland` | `wayland-client`, `xkbcommon` | `clap`, `toml`, `tracing-subscriber` |
+| `tofi-rs` | `tofi-rs-core`, `tofi-rs-gui-ui`, `tofi-rs-gui-cairo`, `tofi-rs-gui-vello`, `tofi-rs-wayland` | `wayland-client`, `xkbcommon` | `clap`, `toml`, `tracing-subscriber` |
 <!-- crates:end -->
 
 - **Depends on**: the workspace crates a crate may use; **Tests also use**: the workspace
@@ -70,7 +70,7 @@ flowchart TD
 
 | Crate | Layer | Owns | Never |
 | ----- | ----- | ---- | ----- |
-| `libtofi-rs` | Domain and use cases | Entries from dmenu input and desktop files (drun), matching, the string table, Unicode handling, editing the input, the single-instance lock; headless | Wayland, drawing |
+| `tofi-rs-core` | Domain and use cases | Entries from dmenu input and desktop files (drun), matching, the string table, Unicode handling, editing the input, the single-instance lock; headless | Wayland, drawing |
 | `tofi-rs-wayland` | Platform (Wayland) | The Wayland connection: layer-shell surface, shared-memory buffers, scaling, keyboard input as plain events | matching, the look |
 | `tofi-rs-gui-ui` | Design system (tokens & contract) | The look (`tokens`: colours, fonts, spacing, resolved themes), backend-neutral `Frame`, `Clip`, frame clip geometry, match-highlight lookup, and `Error`; zero rendering dependencies | domain types, Wayland, rendering libraries |
 | `tofi-rs-gui-cairo` | Renderer (Cairo + Pango) | Double-buffered Cairo canvas, frame painting and clipping, and Pango text layout/painting for the launcher | domain types, the Wayland connection |

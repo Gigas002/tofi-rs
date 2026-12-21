@@ -288,8 +288,8 @@ pub(crate) fn parse_cursor_kind(s: &str) -> Option<CursorKind> {
     })
 }
 
-pub(crate) fn parse_algorithm(s: &str) -> Option<libtofi_rs::matching::MatchingAlgorithm> {
-    use libtofi_rs::matching::MatchingAlgorithm;
+pub(crate) fn parse_algorithm(s: &str) -> Option<tofi_rs_core::matching::MatchingAlgorithm> {
+    use tofi_rs_core::matching::MatchingAlgorithm;
     Some(match s.to_lowercase().as_str() {
         "normal" => MatchingAlgorithm::Normal,
         "fuzzy" => MatchingAlgorithm::Fuzzy,

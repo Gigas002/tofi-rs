@@ -3,7 +3,7 @@
 
 pub(crate) mod commands;
 
-use libtofi_rs::drun::DesktopEntry;
+use tofi_rs_core::drun::DesktopEntry;
 
 use crate::settings::{LaunchMode, Settings};
 
@@ -16,7 +16,7 @@ pub(crate) fn load(mode: LaunchMode, settings: &Settings) -> (Vec<String>, Vec<D
     match mode {
         LaunchMode::Dmenu => {
             #[cfg_attr(not(feature = "history"), allow(unused_mut))]
-            let mut items = libtofi_rs::dmenu::read_lines(!settings.ascii_input);
+            let mut items = tofi_rs_core::dmenu::read_lines(!settings.ascii_input);
             #[cfg(feature = "history")]
             if settings.use_history
                 && let Some(hp) = history_path(mode, settings.history_file.as_deref())
@@ -39,15 +39,15 @@ pub(crate) fn load(mode: LaunchMode, settings: &Settings) -> (Vec<String>, Vec<D
             (commands, Vec::new())
         }
         LaunchMode::Drun => {
-            let dirs = libtofi_rs::drun::application_dirs();
+            let dirs = tofi_rs_core::drun::application_dirs();
             // Without a cache directory, don't cache: a fixed path in /tmp
             // could be planted by another user, and the cache holds commands.
             #[cfg_attr(not(feature = "history"), allow(unused_mut))]
-            let mut entries = match libtofi_rs::drun::default_cache_path() {
+            let mut entries = match tofi_rs_core::drun::default_cache_path() {
                 Some(cache_path) => {
-                    libtofi_rs::drun::entries_cached(&dirs, &cache_path).unwrap_or_default()
+                    tofi_rs_core::drun::entries_cached(&dirs, &cache_path).unwrap_or_default()
                 }
-                None => libtofi_rs::drun::scan(&dirs),
+                None => tofi_rs_core::drun::scan(&dirs),
             };
             #[cfg(feature = "history")]
             if settings.use_history
@@ -96,7 +96,7 @@ pub(crate) fn sort_by_history(items: &mut [String], hist: &crate::history::AppHi
 
 #[cfg(feature = "history")]
 pub(crate) fn sort_drun_by_history(
-    entries: &mut [libtofi_rs::drun::DesktopEntry],
+    entries: &mut [tofi_rs_core::drun::DesktopEntry],
     hist: &crate::history::AppHistory,
 ) {
     use std::collections::HashMap;

@@ -18,7 +18,7 @@ workspace = true
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 # `default-features = false`: this crate's `[features]` choose the libraries'.
-libtofi-rs = { path = "../libtofi-rs", default-features = false }
+tofi-rs-core = { path = "../tofi-rs-core", default-features = false }
 tofi-rs-gui-ui = { path = "../tofi-rs-gui-ui" }
 tofi-rs-gui-cairo = { path = "../tofi-rs-gui-cairo", optional = true }
 tofi-rs-gui-vello = { path = "../tofi-rs-gui-vello", optional = true }
@@ -58,5 +58,5 @@ renderer = ["cairo"]
 # Paste; implies `wayland`.
 clipboard = ["wayland", "tofi-rs-wayland/clipboard"]
 history = []
-logging = ["dep:tracing-subscriber", "libtofi-rs/logging"]
+logging = ["dep:tracing-subscriber", "tofi-rs-core/logging"]
 completions = ["dep:clap_complete", "dep:clap_complete_nushell"]

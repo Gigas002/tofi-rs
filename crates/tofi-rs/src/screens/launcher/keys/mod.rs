@@ -1,8 +1,8 @@
 //! What the platform's events do to the launcher: keys edit the input, move the cursor
 //! and the selection, close or submit; pasted text is typed in.
 
-use libtofi_rs::entry::{Entry, MAX_INPUT_LENGTH};
-use libtofi_rs::input::{self, KeyAction};
+use tofi_rs_core::entry::{Entry, MAX_INPUT_LENGTH};
+use tofi_rs_core::input::{self, KeyAction};
 use tofi_rs_wayland::Event;
 
 use super::LauncherScreen;

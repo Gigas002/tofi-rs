@@ -1,5 +1,5 @@
 [package]
-name = "libtofi-rs"
+name = "tofi-rs-core"
 version.workspace = true
 description = "Core library for the tofi Wayland application launcher"
 edition.workspace = true

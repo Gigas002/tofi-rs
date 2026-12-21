@@ -10,9 +10,9 @@ pub(crate) mod view_model;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use libtofi_rs::drun::DesktopEntry;
-use libtofi_rs::entry::Entry;
-use libtofi_rs::matching::{self, MatchingAlgorithm};
+use tofi_rs_core::drun::DesktopEntry;
+use tofi_rs_core::entry::Entry;
+use tofi_rs_core::matching::{self, MatchingAlgorithm};
 
 /// How the launcher behaves, resolved from the settings.
 #[derive(Debug, Clone, Copy)]

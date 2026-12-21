@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/libtofi-rs", "crates/tofi-rs-gui-ui", "crates/tofi-rs-gui-cairo", "crates/tofi-rs-gui-vello", "crates/tofi-rs-wayland", "crates/tofi-rs"]
+members = ["crates/tofi-rs-core", "crates/tofi-rs-gui-ui", "crates/tofi-rs-gui-cairo", "crates/tofi-rs-gui-vello", "crates/tofi-rs-wayland", "crates/tofi-rs"]
 resolver = "3"
 
 [workspace.package]

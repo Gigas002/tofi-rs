@@ -279,3 +279,11 @@ the workspace, docs and scripts apart from the crates, and the layout matches th
 template's other projects. `libtofi/` and `tofi/` became `crates/libtofi-rs/` and
 `crates/tofi-rs/`, the names of their packages. **Alternatives**: the crates at the root
 (the old layout).
+
+## 2026-12-21 `libtofi-rs` is `tofi-rs-core`
+
+**Decision**: the domain crate is `tofi-rs-core` (folder `crates/tofi-rs-core`, Rust path
+`tofi_rs_core`), the template's name for it, instead of `libtofi-rs`. **Why**: the user
+chose the template's names for this project. crates.io keeps `libtofi-rs` at its last
+version; `tofi-rs-core` is a new name there. **Alternatives**: keep `libtofi-rs` (no
+rename for dependents, but unlike the template).

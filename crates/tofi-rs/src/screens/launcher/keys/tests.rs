@@ -1,6 +1,6 @@
-use libtofi_rs::input::{KEY_BACKSPACE, KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_LEFT, KEY_V};
+use tofi_rs_core::input::{KEY_BACKSPACE, KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_LEFT, KEY_V};
 
-use libtofi_rs::matching::MatchingAlgorithm;
+use tofi_rs_core::matching::MatchingAlgorithm;
 
 use super::*;
 use crate::screens::launcher::Options;

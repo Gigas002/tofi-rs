@@ -3,7 +3,7 @@
 //! [`build`] combines parsed [`Config`], [`Theme`], and [`Cli`] into a
 //! concrete [`Settings`] struct that the rest of the application uses.
 
-use libtofi_rs::matching::MatchingAlgorithm;
+use tofi_rs_core::matching::MatchingAlgorithm;
 use tofi_rs_gui_ui::tokens::color::Color;
 
 use crate::cli::Cli;

@@ -16,7 +16,7 @@
 //! # Integration with `string_table`
 //!
 //! ```rust,ignore
-//! use libtofi_rs::matching::{MatchingAlgorithm, match_words};
+//! use tofi_rs_core::matching::{MatchingAlgorithm, match_words};
 //!
 //! let results = candidates.filter(query, |s| {
 //!     let score = match_words(MatchingAlgorithm::Fuzzy, query, s);

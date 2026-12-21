@@ -1,4 +1,4 @@
-# libtofi-rs
+# tofi-rs-core
 
 tofi-rs's library: what the launcher shows and how it matches, without a window. The
 `tofi` binary builds on it. The Wayland connection is `tofi-rs-wayland`'s, drawing

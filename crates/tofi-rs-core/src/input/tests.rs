@@ -1,4 +1,4 @@
-//! Unit tests for `libtofi::input` — text editing helpers and key binding
+//! Unit tests for `tofi_rs_core::input` — text editing helpers and key binding
 //! classification.
 //!
 //! These tests require no Wayland display, renderer, or XKB state — only

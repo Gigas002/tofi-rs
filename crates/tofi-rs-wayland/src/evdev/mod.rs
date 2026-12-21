@@ -1,6 +1,6 @@
 //! Linux evdev key codes (`linux/input-event-codes.h`): the keys a keysym is mapped to
 //! when bindings follow the layout instead of the physical keys. Fixed by the kernel's
-//! ABI; the key bindings in libtofi-rs use the same numbers.
+//! ABI; the key bindings in tofi-rs-core use the same numbers.
 
 /// The evdev code of Esc.
 pub const KEY_ESC: u32 = 1;

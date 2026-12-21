@@ -3,7 +3,10 @@ use super::*;
 #[test]
 fn each_error_names_what_failed() {
     assert_eq!(
-        RunError::Lock(libtofi_rs::Error::InvalidValue("no runtime dir".to_owned())).to_string(),
+        RunError::Lock(tofi_rs_core::Error::InvalidValue(
+            "no runtime dir".to_owned()
+        ))
+        .to_string(),
         "cannot check for another running tofi: Invalid value: no runtime dir"
     );
 }

@@ -41,9 +41,9 @@ jobs:
           tool: cargo-llvm-cov
       - name: Run tests
         run: cargo test --all-features --verbose
-      - name: Generate coverage report (libtofi-rs)
+      - name: Generate coverage report (tofi-rs-core)
         run: |
-          cargo llvm-cov --all-features -p libtofi-rs --lcov --output-path lcov-libtofi-rs.info
+          cargo llvm-cov --all-features -p tofi-rs-core --lcov --output-path lcov-tofi-rs-core.info
       - name: Generate coverage report (tofi-rs-gui-ui)
         run: |
           cargo llvm-cov --all-features -p tofi-rs-gui-ui --lcov --output-path lcov-tofi-rs-gui-ui.info
@@ -59,12 +59,12 @@ jobs:
       - name: Generate coverage report (tofi-rs)
         run: |
           cargo llvm-cov --all-features -p tofi-rs --lcov --output-path lcov-tofi-rs.info
-      - name: Upload libtofi-rs coverage to Codecov
+      - name: Upload tofi-rs-core coverage to Codecov
         uses: codecov/codecov-action@v7
         with:
-          files: ./lcov-libtofi-rs.info
-          flags: libtofi-rs
-          name: libtofi-rs
+          files: ./lcov-tofi-rs-core.info
+          flags: tofi-rs-core
+          name: tofi-rs-core
           fail_ci_if_error: false
           verbose: true
         env:

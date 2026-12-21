@@ -10,7 +10,7 @@ onto this repository.
 
 | Crate | Layer | Owns |
 | ----- | ----- | ---- |
-| `libtofi-rs` | Domain and use cases | Entries from dmenu input and desktop files (drun), matching, the string table, Unicode handling, editing the input, the single-instance lock; headless |
+| `tofi-rs-core` | Domain and use cases | Entries from dmenu input and desktop files (drun), matching, the string table, Unicode handling, editing the input, the single-instance lock; headless |
 | `tofi-rs-wayland` | Platform (Wayland) | The Wayland connection: layer-shell surface, shared-memory buffers, scaling, keyboard input as plain events |
 | `tofi-rs-gui-ui` | Design system (tokens & contract) | The look (`tokens`: colours, fonts, spacing, resolved themes), backend-neutral `Frame`, `Clip`, frame clip geometry, match-highlight lookup, and `Error`; zero rendering dependencies |
 | `tofi-rs-gui-cairo` | Renderer (Cairo + Pango) | Double-buffered Cairo canvas, frame painting and clipping, and Pango text layout/painting for the launcher |

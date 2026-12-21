@@ -1,4 +1,4 @@
-use libtofi_rs::input::{KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_V};
+use tofi_rs_core::input::{KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_V};
 
 use super::*;
 use crate::screens::launcher::tests::screen as launcher;

@@ -737,18 +737,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "libtofi-rs"
-version = "1.2.1"
-dependencies = [
- "rustix",
- "tempfile",
- "thiserror",
- "tracing",
- "unicode-normalization",
- "walkdir",
-]
-
-[[package]]
 name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1331,12 +1319,12 @@ dependencies = [
  "clap",
  "clap_complete",
  "clap_complete_nushell",
- "libtofi-rs",
  "rustix",
  "serde",
  "serde_ignored",
  "tempfile",
  "thiserror",
+ "tofi-rs-core",
  "tofi-rs-gui-cairo",
  "tofi-rs-gui-ui",
  "tofi-rs-gui-vello",
@@ -1347,6 +1335,18 @@ dependencies = [
  "wayland-client",
  "wayland-protocols-misc",
  "xkbcommon",
+]
+
+[[package]]
+name = "tofi-rs-core"
+version = "1.2.1"
+dependencies = [
+ "rustix",
+ "tempfile",
+ "thiserror",
+ "tracing",
+ "unicode-normalization",
+ "walkdir",
 ]
 
 [[package]]

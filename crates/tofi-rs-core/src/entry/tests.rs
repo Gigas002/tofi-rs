@@ -1,4 +1,4 @@
-//! Unit tests for `libtofi::entry`: selection and scrolling.
+//! Unit tests for `tofi_rs_core::entry`: selection and scrolling.
 
 use super::Entry;
 

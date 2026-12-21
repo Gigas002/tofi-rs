@@ -1,6 +1,6 @@
 use super::launch_argv;
-use libtofi_rs::drun::DesktopEntry;
 use std::path::PathBuf;
+use tofi_rs_core::drun::DesktopEntry;
 
 fn entry(exec: &str, terminal: bool) -> DesktopEntry {
     DesktopEntry {

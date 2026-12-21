@@ -1,4 +1,4 @@
-use libtofi_rs::matching::MatchingAlgorithm;
+use tofi_rs_core::matching::MatchingAlgorithm;
 
 use super::{LaunchMode, RendererKind, build, detect_mode};
 use crate::cli::Cli;
