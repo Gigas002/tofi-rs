@@ -1,25 +1,47 @@
 //! The connection: globals, outputs, the seat's keyboard and pointer, the clipboard, and
 //! what the compositor says, kept in [`WaylandState`].
 //!
-//! - [`connect`] establishes a connection and binds all registry globals.
+//! - [`connect`] establishes a connection and binds the globals through
+//!   smithay-client-toolkit (sctk), which also tracks the outputs, the seat and the
+//!   layer surface's configures.
 //! - Key presses and pasted text are queued as [`Event`]s for the frontend.
+//!
+//! Raw dispatch is left for what sctk doesn't wrap, or wraps in a way that doesn't fit:
+//! fractional scaling and the viewporter (not in sctk), and the keyboard (sctk's needs
+//! its xkbcommon feature and repeats keys only through calloop; tofi-rs keeps its own
+//! keymap, repeat timer and physical keybindings).
 
-use wayland_client::{
-    Connection, Dispatch, QueueHandle,
-    protocol::{
-        wl_buffer, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_registry, wl_seat, wl_shm,
-        wl_shm_pool, wl_surface,
-    },
-};
-
+use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
 #[cfg(feature = "clipboard")]
-use wayland_client::protocol::{wl_data_device, wl_data_device_manager, wl_data_offer};
+use smithay_client_toolkit::data_device_manager::{
+    DataDeviceManagerState,
+    data_device::{DataDevice, DataDeviceHandler},
+    data_offer::{DataOfferHandler, DragOffer},
+};
+use smithay_client_toolkit::output::{OutputHandler, OutputState};
+use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
+use smithay_client_toolkit::seat::pointer::cursor_shape::CursorShapeManager;
+use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind, PointerHandler};
+use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
+use smithay_client_toolkit::shell::wlr_layer::{
+    LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure,
+};
+use smithay_client_toolkit::shm::{Shm, ShmHandler};
+use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
+use wayland_client::globals::registry_queue_init;
+#[cfg(feature = "clipboard")]
+use wayland_client::protocol::wl_data_device;
+use wayland_client::{
+    Connection, Dispatch, Proxy, QueueHandle,
+    protocol::{wl_buffer, wl_keyboard, wl_output, wl_pointer, wl_seat, wl_surface},
+};
+use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::{
+    Shape, WpCursorShapeDeviceV1,
+};
 use wayland_protocols::wp::{
     fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1},
     viewporter::client::{wp_viewport, wp_viewporter},
 };
-use wayland_protocols::xdg::xdg_output::zv1::client::{zxdg_output_manager_v1, zxdg_output_v1};
-use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
 #[cfg(feature = "clipboard")]
 use crate::clipboard;
@@ -27,9 +49,9 @@ use crate::output::OutputInfo;
 use crate::surface;
 use crate::{Error, Result};
 
-/// Re-export of the layer-surface anchor bitflag type so callers do not need a
-/// direct `wayland-protocols-wlr` dependency.
-pub use zwlr_layer_surface_v1::Anchor;
+/// Re-export of the layer-surface anchor bitflag type so callers need no direct
+/// smithay-client-toolkit dependency.
+pub use smithay_client_toolkit::shell::wlr_layer::Anchor;
 
 /// Re-export of the output transform enum so callers do not need a direct
 /// `wayland-client` dependency.
@@ -48,39 +70,44 @@ pub use wayland_client::EventQueue;
 pub struct WaylandState {
     /// Raw connection; held to keep the backend alive for the session.
     pub connection: Connection,
-    /// `wl_compositor` — required for surface creation.
-    pub compositor: Option<wl_compositor::WlCompositor>,
-    /// `wl_shm` — required for SHM buffer allocation.
-    pub shm: Option<wl_shm::WlShm>,
-    /// `wl_seat` — required for keyboard/pointer input.
+    registry: RegistryState,
+    output_state: OutputState,
+    seat_state: SeatState,
+    /// `wl_compositor`, through sctk — required for surface creation.
+    pub compositor: CompositorState,
+    /// `wl_shm`, through sctk — required for SHM buffer allocation.
+    pub shm: Shm,
+    /// The seat whose keyboard and pointer are used.
     pub seat: Option<wl_seat::WlSeat>,
-    /// `zwlr_layer_shell_v1` — required for the launcher layer surface.
-    pub layer_shell: Option<zwlr_layer_shell_v1::ZwlrLayerShellV1>,
+    /// `zwlr_layer_shell_v1`, through sctk — required for the launcher layer surface.
+    pub layer_shell: LayerShell,
     /// `wp_viewporter` — optional; used for fractional HiDPI.
     pub viewporter: Option<wp_viewporter::WpViewporter>,
     /// `wp_fractional_scale_manager_v1` — optional; HiDPI support.
     pub fractional_scale_manager:
         Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
-    /// All advertised outputs; names/modes populated after the second roundtrip.
+    /// `wp_cursor_shape_manager_v1` — optional; the pointer's arrow on enter.
+    cursor_shape: Option<CursorShapeManager>,
+    /// Every output, with its name, mode, scale and logical size (sctk tracks them,
+    /// through `zxdg_output_v1` where there is one).
     pub outputs: Vec<OutputInfo>,
-    /// `zxdg_output_manager_v1` — optional; gives outputs' logical sizes.
-    xdg_output_manager: Option<zxdg_output_manager_v1::ZxdgOutputManagerV1>,
 
     /// `wl_keyboard` obtained from `wl_seat` capabilities.
     pub keyboard: Option<wl_keyboard::WlKeyboard>,
 
-    /// `wl_data_device_manager` — bound from registry; required for clipboard.
+    /// `wl_data_device_manager`, through sctk — required for clipboard.
     #[cfg(feature = "clipboard")]
-    pub data_device_manager: Option<wl_data_device_manager::WlDataDeviceManager>,
-    /// `wl_data_device` — created from the manager; delivers selection events.
+    pub data_device_manager: Option<DataDeviceManagerState>,
+    /// The seat's data device; delivers selection events.
     #[cfg(feature = "clipboard")]
-    pub data_device: Option<wl_data_device::WlDataDevice>,
+    pub data_device: Option<DataDevice>,
     /// Clipboard paste state — current offer and active paste pipe.
     #[cfg(feature = "clipboard")]
     pub clipboard: clipboard::ClipboardState,
 
-    /// `wl_pointer` obtained from `wl_seat` capabilities.
+    /// `wl_pointer` obtained from `wl_seat` capabilities, and its cursor-shape device.
     pub pointer: Option<wl_pointer::WlPointer>,
+    cursor_device: Option<WpCursorShapeDeviceV1>,
     /// When `true`, the pointer cursor is hidden on `wl_pointer::enter`.
     pub hide_cursor: bool,
     /// XKB keymap, modifier state, and key-repeat tracking.
@@ -101,6 +128,10 @@ pub struct WaylandState {
     /// `0` means not yet received; the caller should fall back to
     /// `integer_scale * 120` in that case.
     pub fractional_scale: u32,
+    /// The integer scale the compositor prefers for the launcher's surface
+    /// (`wl_surface.preferred_buffer_scale`, or the outputs it is on, as sctk tracks
+    /// it); `None` until it says.
+    pub surface_scale: Option<i32>,
 }
 
 impl WaylandState {
@@ -109,183 +140,329 @@ impl WaylandState {
         std::mem::take(&mut self.events)
     }
 
-    fn new(connection: Connection) -> Self {
-        Self {
-            connection,
-            compositor: None,
-            shm: None,
-            seat: None,
-            layer_shell: None,
-            viewporter: None,
-            fractional_scale_manager: None,
-            outputs: Vec::new(),
-            xdg_output_manager: None,
-            #[cfg(feature = "clipboard")]
-            data_device_manager: None,
-            #[cfg(feature = "clipboard")]
-            data_device: None,
-            #[cfg(feature = "clipboard")]
-            clipboard: clipboard::ClipboardState::default(),
-            keyboard: None,
-            keyboard_state: crate::keyboard::KeyboardState::new(true),
-            pointer: None,
-            hide_cursor: false,
-            events: Vec::new(),
-            physical_keybindings: true,
-            surface: None,
-            closed: false,
-            fractional_scale: 0,
+    /// The outputs as sctk knows them now.
+    fn refresh_outputs(&mut self) {
+        self.outputs = self
+            .output_state
+            .outputs()
+            .filter_map(|output| {
+                let info = self.output_state.info(&output)?;
+                Some(OutputInfo::from_sctk(output, &info))
+            })
+            .collect();
+    }
+}
+
+/// A required global the compositor lacks.
+fn missing<E: std::fmt::Display>(global: &'static str) -> impl FnOnce(E) -> Error {
+    move |e| Error::Wayland(format!("{global} not advertised: {e}"))
+}
+
+// ── sctk handlers ────────────────────────────────────────────────────────────
+
+impl CompositorHandler for WaylandState {
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        surface: &wl_surface::WlSurface,
+        factor: i32,
+    ) {
+        if self
+            .surface
+            .as_ref()
+            .is_some_and(|s| &s.wl_surface == surface)
+        {
+            tracing::debug!("Preferred integer scale {factor}");
+            self.surface_scale = Some(factor);
+        }
+    }
+
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
+
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
+
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+}
+
+impl OutputHandler for WaylandState {
+    fn output_state(&mut self) -> &mut OutputState {
+        &mut self.output_state
+    }
+
+    fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, output: wl_output::WlOutput) {
+        if output.version() < 4 {
+            tracing::warn!(
+                "Compositor advertises wl_output v{} < 4; output name selection will not work",
+                output.version()
+            );
+        }
+        self.refresh_outputs();
+    }
+
+    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
+        self.refresh_outputs();
+    }
+
+    fn output_destroyed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        output: wl_output::WlOutput,
+    ) {
+        self.outputs.retain(|o| o.output != output);
+    }
+}
+
+/// Layer surface configure / close — core of the launcher window lifecycle. sctk
+/// acknowledges every configure.
+impl LayerShellHandler for WaylandState {
+    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface) {
+        tracing::debug!("Layer surface closed");
+        self.closed = true;
+    }
+
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &LayerSurface,
+        configure: LayerSurfaceConfigure,
+        serial: u32,
+    ) {
+        let (width, height) = configure.new_size;
+        if width == 0 || height == 0 {
+            tracing::debug!("Layer surface configure: 0×0, the requested size stands");
+            return;
+        }
+        tracing::debug!("Layer surface configure: {width}×{height} serial={serial}");
+        if let Some(s) = self.surface.as_mut() {
+            s.width = width;
+            s.height = height;
+            s.configured = true;
         }
     }
 }
 
-// ── Dispatch implementations ──────────────────────────────────────────────────
+impl SeatHandler for WaylandState {
+    fn seat_state(&mut self) -> &mut SeatState {
+        &mut self.seat_state
+    }
 
-impl Dispatch<wl_registry::WlRegistry, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        registry: &wl_registry::WlRegistry,
-        event: wl_registry::Event,
-        _: &(),
-        _: &Connection,
-        qh: &QueueHandle<Self>,
-    ) {
-        let wl_registry::Event::Global {
-            name,
-            interface,
-            version,
-        } = event
-        else {
-            return;
-        };
-        match interface.as_str() {
-            "wl_compositor" => {
-                let v = version.min(4);
-                state.compositor = Some(registry.bind(name, v, qh, ()));
-                tracing::debug!("Bound wl_compositor v{v}");
-            }
-            "wl_shm" => {
-                state.shm = Some(registry.bind(name, 1, qh, ()));
-                tracing::debug!("Bound wl_shm v1");
-            }
-            "wl_seat" => {
-                let v = version.min(7);
-                state.seat = Some(registry.bind(name, v, qh, ()));
-                tracing::debug!("Bound wl_seat v{v}");
-            }
-            "wl_output" => {
-                if version < 4 {
-                    tracing::warn!(
-                        "Compositor advertises wl_output v{version} < 4; \
-                         output name selection will not work"
-                    );
-                }
-                let v = version.min(4);
-                let idx = state.outputs.len();
-                let output: wl_output::WlOutput = registry.bind(name, v, qh, idx);
-                state.outputs.push(OutputInfo::new(output));
-                tracing::debug!("Bound wl_output {name} v{v}");
-            }
-            "zwlr_layer_shell_v1" => {
-                if version < 3 {
-                    tracing::warn!(
-                        "Compositor advertises zwlr_layer_shell_v1 v{version} < 3; \
-                         screen anchoring may not work"
-                    );
-                }
-                let v = version.min(3);
-                state.layer_shell = Some(registry.bind(name, v, qh, ()));
-                tracing::debug!("Bound zwlr_layer_shell_v1 v{v}");
-            }
-            "wp_viewporter" => {
-                state.viewporter = Some(registry.bind(name, 1, qh, ()));
-                tracing::debug!("Bound wp_viewporter v1");
-            }
-            "zxdg_output_manager_v1" => {
-                let v = version.min(3);
-                state.xdg_output_manager = Some(registry.bind(name, v, qh, ()));
-                tracing::debug!("Bound zxdg_output_manager_v1 v{v}");
-            }
-            "wp_fractional_scale_manager_v1" => {
-                state.fractional_scale_manager = Some(registry.bind(name, 1, qh, ()));
-                tracing::debug!("Bound wp_fractional_scale_manager_v1 v1");
-            }
-            #[cfg(feature = "clipboard")]
-            "wl_data_device_manager" => {
-                let v = version.min(3);
-                state.data_device_manager = Some(registry.bind(name, v, qh, ()));
-                tracing::debug!("Bound wl_data_device_manager v{v}");
-            }
-            _ => {}
+    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
+        if self.seat.is_none() {
+            self.seat = Some(seat);
         }
     }
-}
 
-// `wl_compositor` has no events; impl required but never called.
-impl Dispatch<wl_compositor::WlCompositor, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wl_compositor::WlCompositor,
-        _event: wl_compositor::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_shm::WlShm, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wl_shm::WlShm,
-        _event: wl_shm::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-/// Seat capabilities — obtain `wl_keyboard` and/or `wl_pointer` as advertised.
-impl Dispatch<wl_seat::WlSeat, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        seat: &wl_seat::WlSeat,
-        event: wl_seat::Event,
-        _: &(),
+    fn new_capability(
+        &mut self,
         _: &Connection,
         qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        capability: Capability,
     ) {
-        let wl_seat::Event::Capabilities {
-            capabilities: wayland_client::WEnum::Value(caps),
-        } = event
-        else {
+        if self.seat.get_or_insert_with(|| seat.clone()) != &seat {
             return;
-        };
-
-        // ── Keyboard ──────────────────────────────────────────────────────────
-        let have_keyboard = caps.contains(wl_seat::Capability::Keyboard);
-        if have_keyboard && state.keyboard.is_none() {
-            let kb = seat.get_keyboard(qh, ());
+        }
+        if capability == Capability::Keyboard && self.keyboard.is_none() {
+            self.keyboard = Some(seat.get_keyboard(qh, ()));
             tracing::debug!("Got keyboard from seat");
-            state.keyboard = Some(kb);
-        } else if !have_keyboard && let Some(kb) = state.keyboard.take() {
+        }
+        if capability == Capability::Pointer && self.pointer.is_none() {
+            match self.seat_state.get_pointer(qh, &seat) {
+                Ok(pointer) => {
+                    self.cursor_device = self
+                        .cursor_shape
+                        .as_ref()
+                        .map(|manager| manager.get_shape_device(&pointer, qh));
+                    self.pointer = Some(pointer);
+                    tracing::debug!("Got pointer from seat");
+                }
+                Err(e) => tracing::debug!("No pointer: {e}"),
+            }
+        }
+    }
+
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        capability: Capability,
+    ) {
+        if self.seat.as_ref() != Some(&seat) {
+            return;
+        }
+        if capability == Capability::Keyboard
+            && let Some(kb) = self.keyboard.take()
+        {
             kb.release();
             tracing::debug!("Released keyboard");
         }
-
-        // ── Pointer ───────────────────────────────────────────────────────────
-        let have_pointer = caps.contains(wl_seat::Capability::Pointer);
-        if have_pointer && state.pointer.is_none() {
-            let ptr = seat.get_pointer(qh, ());
-            tracing::debug!("Got pointer from seat");
-            state.pointer = Some(ptr);
-        } else if !have_pointer && let Some(ptr) = state.pointer.take() {
+        if capability == Capability::Pointer
+            && let Some(ptr) = self.pointer.take()
+        {
+            if let Some(device) = self.cursor_device.take() {
+                device.destroy();
+            }
             ptr.release();
             tracing::debug!("Released pointer");
         }
     }
+
+    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
+        if self.seat.as_ref() == Some(&seat) {
+            self.seat = None;
+        }
+    }
 }
+
+/// Pointer events — only `enter` is meaningful: the cursor is hidden, or set to the
+/// default arrow (it is the client's to set on enter; without it, it keeps whatever the
+/// surface it came from showed).
+impl PointerHandler for WaylandState {
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        pointer: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
+        for event in events {
+            if let PointerEventKind::Enter { serial } = event.kind {
+                if self.hide_cursor {
+                    pointer.set_cursor(serial, None, 0, 0);
+                } else if let Some(device) = &self.cursor_device {
+                    device.set_shape(serial, Shape::Default);
+                }
+            }
+        }
+    }
+}
+
+impl ShmHandler for WaylandState {
+    fn shm_state(&mut self) -> &mut Shm {
+        &mut self.shm
+    }
+}
+
+#[cfg(feature = "clipboard")]
+impl DataDeviceHandler for WaylandState {
+    // Drag and drop is not supported: an offer that is not accepted is refused.
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_data_device::WlDataDevice,
+        _: f64,
+        _: f64,
+        _: &wl_surface::WlSurface,
+    ) {
+    }
+
+    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_device::WlDataDevice) {}
+
+    fn motion(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_data_device::WlDataDevice,
+        _: f64,
+        _: f64,
+    ) {
+    }
+
+    /// The compositor announced the clipboard selection: keep its offer and the best
+    /// text MIME type it has.
+    fn selection(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_data_device::WlDataDevice,
+    ) {
+        self.clipboard.reset();
+        let Some(offer) = self
+            .data_device
+            .as_ref()
+            .and_then(|device| device.data().selection_offer())
+        else {
+            tracing::debug!("wl_data_device: selection cleared");
+            return;
+        };
+        self.clipboard.mime_type = offer.with_mime_types(clipboard::pick_mime_type);
+        self.clipboard.offer = Some(offer.inner().clone());
+        tracing::debug!(
+            "wl_data_device: new selection, mime={:?}",
+            self.clipboard.mime_type
+        );
+    }
+
+    fn drop_performed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_data_device::WlDataDevice,
+    ) {
+    }
+}
+
+#[cfg(feature = "clipboard")]
+impl DataOfferHandler for WaylandState {
+    fn source_actions(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &mut DragOffer,
+        _: smithay_client_toolkit::reexports::client::protocol::wl_data_device_manager::DndAction,
+    ) {
+    }
+
+    fn selected_action(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &mut DragOffer,
+        _: smithay_client_toolkit::reexports::client::protocol::wl_data_device_manager::DndAction,
+    ) {
+    }
+}
+
+impl ProvidesRegistryState for WaylandState {
+    fn registry(&mut self) -> &mut RegistryState {
+        &mut self.registry
+    }
+
+    registry_handlers![OutputState, SeatState];
+}
+
+delegate_registry!(WaylandState);
+delegate_dispatch2!(WaylandState);
+
+// ── Raw dispatch: what sctk doesn't wrap ─────────────────────────────────────
 
 /// `wl_keyboard` events — keymap, modifier state, and key presses.
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandState {
@@ -381,220 +558,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandState {
     }
 }
 
-/// Pointer events — only `enter` is meaningful (cursor hiding).
-///
-/// All other events (`leave`, `motion`, `button`, `axis`, `frame`, …) are
-/// intentionally left blank.
-impl Dispatch<wl_pointer::WlPointer, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        pointer: &wl_pointer::WlPointer,
-        event: wl_pointer::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wl_pointer::Event::Enter { serial, .. } = event
-            && state.hide_cursor
-        {
-            pointer.set_cursor(serial, None, 0, 0);
-        }
-    }
-}
-
-/// Output events populate [`OutputInfo`] entries; index is passed as user data.
-impl Dispatch<wl_output::WlOutput, usize> for WaylandState {
-    fn event(
-        state: &mut Self,
-        _proxy: &wl_output::WlOutput,
-        event: wl_output::Event,
-        data: &usize,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        let Some(info) = state.outputs.get_mut(*data) else {
-            return;
-        };
-        match event {
-            wl_output::Event::Name { name } => {
-                info.name = name;
-            }
-            wl_output::Event::Scale { factor } => {
-                info.scale = factor;
-            }
-            wl_output::Event::Mode {
-                flags: wayland_client::WEnum::Value(m),
-                width,
-                height,
-                ..
-            } if m.contains(wl_output::Mode::Current) => {
-                // Only record the mode that is currently active.
-                info.width = width;
-                info.height = height;
-            }
-            wl_output::Event::Geometry {
-                transform: wayland_client::WEnum::Value(t),
-                ..
-            } => {
-                info.transform = t;
-            }
-            wl_output::Event::Done => {
-                tracing::debug!(
-                    "Output {}: {:?} {}x{} scale={} transform={:?}",
-                    data,
-                    info.name,
-                    info.width,
-                    info.height,
-                    info.scale,
-                    info.transform,
-                );
-            }
-            _ => {}
-        }
-    }
-}
-
-// `zxdg_output_manager_v1` has no events; impl required but never called.
-impl Dispatch<zxdg_output_manager_v1::ZxdgOutputManagerV1, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &zxdg_output_manager_v1::ZxdgOutputManagerV1,
-        _event: zxdg_output_manager_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-/// `zxdg_output_v1` events — record the output's logical size; the index into
-/// [`WaylandState::outputs`] is passed as user data.
-impl Dispatch<zxdg_output_v1::ZxdgOutputV1, usize> for WaylandState {
-    fn event(
-        state: &mut Self,
-        _: &zxdg_output_v1::ZxdgOutputV1,
-        event: zxdg_output_v1::Event,
-        data: &usize,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let zxdg_output_v1::Event::LogicalSize { width, height } = event
-            && let Some(info) = state.outputs.get_mut(*data)
-        {
-            info.xdg_logical_size = Some((width, height));
-            tracing::debug!("Output {data}: logical size {width}×{height}");
-        }
-    }
-}
-
-// `zwlr_layer_shell_v1` has no events; impl required but never called.
-impl Dispatch<zwlr_layer_shell_v1::ZwlrLayerShellV1, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &zwlr_layer_shell_v1::ZwlrLayerShellV1,
-        _event: zwlr_layer_shell_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-/// Layer surface configure / close — core of the launcher window lifecycle.
-impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        proxy: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
-        event: zwlr_layer_surface_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            zwlr_layer_surface_v1::Event::Configure {
-                serial,
-                width,
-                height,
-            } => {
-                if width == 0 || height == 0 {
-                    tracing::debug!("Layer surface configure: deferred (0×0)");
-                    return;
-                }
-                tracing::debug!("Layer surface configure: {width}×{height} serial={serial}");
-                proxy.ack_configure(serial);
-                if let Some(s) = state.surface.as_mut() {
-                    s.width = width;
-                    s.height = height;
-                    s.configured = true;
-                }
-            }
-            zwlr_layer_surface_v1::Event::Closed => {
-                tracing::debug!("Layer surface closed");
-                state.closed = true;
-            }
-            _ => {}
-        }
-    }
-}
-
-/// `wl_surface` enter/leave events (output changes) — intentionally blank.
-impl Dispatch<wl_surface::WlSurface, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wl_surface::WlSurface,
-        _event: wl_surface::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-/// `wl_shm_pool` has no events; impl required but never called.
-impl Dispatch<wl_shm_pool::WlShmPool, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wl_shm_pool::WlShmPool,
-        _event: wl_shm_pool::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-/// `wl_buffer` release event — compositor is done with the buffer.
+/// `wl_buffer` release event — the double-buffered pool flips regardless.
 impl Dispatch<wl_buffer::WlBuffer, ()> for WaylandState {
     fn event(
         _: &mut Self,
         _: &wl_buffer::WlBuffer,
         _event: wl_buffer::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-// `wp_viewporter` has no events; impl required but never called.
-impl Dispatch<wp_viewporter::WpViewporter, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wp_viewporter::WpViewporter,
-        _event: wp_viewporter::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-// `wp_fractional_scale_manager_v1` has no events; impl required but never called.
-impl Dispatch<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
-        _event: wp_fractional_scale_manager_v1::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
@@ -624,117 +593,9 @@ impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, ()> for WaylandState 
     }
 }
 
-/// `wp_viewport` has no client events; impl required by the dispatch machinery.
-impl Dispatch<wp_viewport::WpViewport, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wp_viewport::WpViewport,
-        _event: wp_viewport::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-// ── Clipboard dispatch ────────────────────────────────────────────────────────
-
-/// `wl_data_device_manager` has no events; impl required by dispatch machinery.
-#[cfg(feature = "clipboard")]
-impl Dispatch<wl_data_device_manager::WlDataDeviceManager, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &wl_data_device_manager::WlDataDeviceManager,
-        _event: wl_data_device_manager::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-/// `wl_data_device` events — track the current clipboard selection offer.
-///
-/// `DataOffer` creates a new offer object (opcode 0) and replaces the
-/// previous one.  `Selection` with `None` clears the current selection.
-/// `Enter` (DnD) is rejected.  `Leave`, `Motion`, `Drop` are blank.
-#[cfg(feature = "clipboard")]
-impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        _proxy: &wl_data_device::WlDataDevice,
-        event: wl_data_device::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            // A new offer object was created; replace the old one.
-            wl_data_device::Event::DataOffer { id } => {
-                state.clipboard.reset();
-                state.clipboard.offer = Some(id);
-                tracing::debug!("wl_data_device: new data_offer");
-            }
-
-            // The compositor announces the current clipboard selection.
-            wl_data_device::Event::Selection { id } if id.is_none() => {
-                state.clipboard.reset();
-                tracing::debug!("wl_data_device: selection cleared");
-                // If Some: the offer was already stored by DataOffer; no action.
-            }
-
-            // DnD drag enters our surface — reject it (we don't support DnD).
-            wl_data_device::Event::Enter {
-                serial,
-                id: Some(offer),
-                ..
-            } => {
-                offer.accept(serial, None);
-            }
-
-            // Leave / Motion / Drop: deliberately blank.
-            _ => {}
-        }
-    }
-
-    // The `DataOffer` event (opcode 0) creates a new `wl_data_offer` object.
-    // Provide user-data type `()` for its dispatch.
-    wayland_client::event_created_child!(WaylandState, wl_data_device::WlDataDevice, [
-        0 => (wl_data_offer::WlDataOffer, ())
-    ]);
-}
-
-/// `wl_data_offer` events — negotiate MIME type for the current selection.
-///
-/// `Offer` events arrive immediately after the offer object is created and
-/// announce which MIME types the clipboard source supports.  We prefer
-/// `text/plain;charset=utf-8` and fall back to `text/plain`.
-/// `SourceActions` and `Action` are DnD-only; ignored.
-#[cfg(feature = "clipboard")]
-impl Dispatch<wl_data_offer::WlDataOffer, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        _proxy: &wl_data_offer::WlDataOffer,
-        event: wl_data_offer::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wl_data_offer::Event::Offer { mime_type } = event {
-            let current = state.clipboard.mime_type.as_deref();
-            if mime_type == clipboard::MIME_TEXT_UTF8 {
-                // UTF-8 is the best option; always upgrade to it.
-                state.clipboard.mime_type = Some(mime_type);
-            } else if mime_type == clipboard::MIME_TEXT_PLAIN
-                && current != Some(clipboard::MIME_TEXT_UTF8)
-            {
-                // Accept plain text only if we haven't seen UTF-8 yet.
-                state.clipboard.mime_type = Some(mime_type);
-            }
-        }
-        // SourceActions and Action events are DnD-only; intentionally blank.
-    }
-}
+wayland_client::delegate_noop!(WaylandState: ignore wp_viewporter::WpViewporter);
+wayland_client::delegate_noop!(WaylandState: ignore wp_viewport::WpViewport);
+wayland_client::delegate_noop!(WaylandState: ignore wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1);
 
 // ── Events ────────────────────────────────────────────────────────────────────
 
@@ -796,11 +657,11 @@ pub fn press(state: &mut WaylandState, keycode: u32) {
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
-/// Connect to the Wayland compositor, bind all required globals, and return
+/// Connect to the Wayland compositor, bind the globals through sctk, and return
 /// the populated [`WaylandState`] with the live [`EventQueue`].
 ///
-/// Performs two roundtrips: the first binds globals, the second receives
-/// output scale/mode/name events.
+/// sctk's registry roundtrip binds the globals; two more receive the outputs' names,
+/// modes, scales and logical sizes.
 ///
 /// # Errors
 ///
@@ -811,45 +672,59 @@ pub fn connect() -> Result<(WaylandState, EventQueue<WaylandState>)> {
     let connection = Connection::connect_to_env().map_err(|e| Error::Wayland(e.to_string()))?;
     tracing::debug!("Connected to Wayland display");
 
-    let mut event_queue: EventQueue<WaylandState> = connection.new_event_queue();
+    let (globals, mut event_queue) = registry_queue_init::<WaylandState>(&connection)
+        .map_err(|e| Error::Wayland(e.to_string()))?;
     let qh = event_queue.handle();
-    connection.display().get_registry(&qh, ());
 
-    let mut state = WaylandState::new(connection);
-
-    tracing::debug!("First roundtrip: binding globals");
-    event_queue
-        .roundtrip(&mut state)
-        .map_err(|e| Error::Wayland(e.to_string()))?;
-    tracing::debug!("First roundtrip done");
-
-    // Ask for each output's logical size; it arrives in the next roundtrip.
-    if let Some(manager) = state.xdg_output_manager.as_ref() {
-        for (i, info) in state.outputs.iter().enumerate() {
-            manager.get_xdg_output(&info.output, &qh, i);
-        }
-    }
-
-    tracing::debug!("Second roundtrip: receiving output info");
-    event_queue
-        .roundtrip(&mut state)
-        .map_err(|e| Error::Wayland(e.to_string()))?;
-    tracing::debug!("Second roundtrip done");
-
-    // Validate required globals.
-    if state.compositor.is_none() {
-        return Err(Error::Wayland("wl_compositor not advertised".into()));
-    }
-    if state.shm.is_none() {
-        return Err(Error::Wayland("wl_shm not advertised".into()));
-    }
-    if state.seat.is_none() {
+    let compositor = CompositorState::bind(&globals, &qh).map_err(missing("wl_compositor"))?;
+    let shm = Shm::bind(&globals, &qh).map_err(missing("wl_shm"))?;
+    let layer_shell = LayerShell::bind(&globals, &qh).map_err(missing(
+        "zwlr_layer_shell_v1 (is this a wlroots compositor?)",
+    ))?;
+    // sctk announces only seats that come later through `new_seat`.
+    let seat_state = SeatState::new(&globals, &qh);
+    let seat = seat_state.seats().next();
+    if seat.is_none() {
         return Err(Error::Wayland("wl_seat not advertised".into()));
     }
-    if state.layer_shell.is_none() {
-        return Err(Error::Wayland(
-            "zwlr_layer_shell_v1 not advertised (is this a wlroots compositor?)".into(),
-        ));
+
+    let mut state = WaylandState {
+        connection: connection.clone(),
+        registry: RegistryState::new(&globals),
+        output_state: OutputState::new(&globals, &qh),
+        seat_state,
+        compositor,
+        shm,
+        seat,
+        layer_shell,
+        viewporter: globals.bind(&qh, 1..=1, ()).ok(),
+        fractional_scale_manager: globals.bind(&qh, 1..=1, ()).ok(),
+        cursor_shape: CursorShapeManager::bind(&globals, &qh).ok(),
+        outputs: Vec::new(),
+        keyboard: None,
+        #[cfg(feature = "clipboard")]
+        data_device_manager: DataDeviceManagerState::bind(&globals, &qh).ok(),
+        #[cfg(feature = "clipboard")]
+        data_device: None,
+        #[cfg(feature = "clipboard")]
+        clipboard: clipboard::ClipboardState::default(),
+        pointer: None,
+        cursor_device: None,
+        hide_cursor: false,
+        keyboard_state: crate::keyboard::KeyboardState::new(true),
+        events: Vec::new(),
+        physical_keybindings: true,
+        surface: None,
+        closed: false,
+        fractional_scale: 0,
+        surface_scale: None,
+    };
+
+    tracing::debug!("Roundtrips: receiving output info");
+    for _ in 0..2 {
+        event_queue
+            .roundtrip(&mut state)
+            .map_err(|e| Error::Wayland(e.to_string()))?;
     }
 
     tracing::debug!(
@@ -863,8 +738,7 @@ pub fn connect() -> Result<(WaylandState, EventQueue<WaylandState>)> {
     // Create a data device so the compositor delivers clipboard selection events.
     #[cfg(feature = "clipboard")]
     if let (Some(manager), Some(seat)) = (state.data_device_manager.as_ref(), state.seat.as_ref()) {
-        let device = manager.get_data_device(seat, &qh, ());
-        state.data_device = Some(device);
+        state.data_device = Some(manager.get_data_device(&qh, seat));
         tracing::debug!("Created wl_data_device for clipboard");
     } else {
         tracing::warn!(

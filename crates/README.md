@@ -47,7 +47,7 @@ flowchart TD
 | Crate | Depends on | Tests also use | Restricted dependencies |
 | ----- | ---------- | -------------- | ----------------------- |
 | `tofi-rs-core` |  |  |  |
-| `tofi-rs-wayland` |  |  | `wayland-client`, `wayland-protocols`, `wayland-protocols-wlr`, `xkbcommon` |
+| `tofi-rs-wayland` |  |  | `smithay-client-toolkit`, `wayland-client`, `wayland-protocols`, `xkbcommon` |
 | `tofi-rs-gui-ui` |  |  |  |
 | `tofi-rs-gui-cairo` | `tofi-rs-gui-ui` |  | `cairo-rs`, `pango`, `pangocairo` |
 | `tofi-rs-gui-vello` | `tofi-rs-gui-ui` |  | `parley`, `vello_cpu` |
@@ -62,7 +62,7 @@ flowchart TD
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
   §10. The restricted libraries:
   <!-- restricted:begin -->
-  `cairo-rs`, `clap`, `crossterm`, `dirs`, `pango`, `pangocairo`, `parley`, `ratatui`, `serde_json`, `toml`, `tracing-subscriber`, `vello_cpu`, `wayland-client`, `wayland-protocols`, `wayland-protocols-wlr`, `xkbcommon`
+  `cairo-rs`, `clap`, `crossterm`, `dirs`, `pango`, `pangocairo`, `parley`, `ratatui`, `serde_json`, `smithay-client-toolkit`, `toml`, `tracing-subscriber`, `vello_cpu`, `wayland-client`, `wayland-protocols`, `xkbcommon`
   <!-- restricted:end -->
 - A table lists what is **allowed**, not what is used: an edge can be added here before
   its first use.

@@ -26,3 +26,17 @@ fn invalid_bytes_are_dropped() {
     assert_eq!(decode_chunk(&mut pending, b"a\xffb\xc3("), "ab(");
     assert!(pending.is_empty());
 }
+
+#[test]
+fn utf8_text_is_preferred_to_plain_text() {
+    let types = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        pick_mime_type(&types(&["text/plain", "text/plain;charset=utf-8"])).as_deref(),
+        Some(MIME_TEXT_UTF8)
+    );
+    assert_eq!(
+        pick_mime_type(&types(&["image/png", "text/plain"])).as_deref(),
+        Some(MIME_TEXT_PLAIN)
+    );
+    assert_eq!(pick_mime_type(&types(&["image/png"])), None);
+}

@@ -2,23 +2,18 @@
 //!
 //! # Design
 //!
-//! A single `memfd`-backed pool of `2 × stride × height` bytes backs two
+//! A single sctk [`RawPool`] of `2 × stride × height` bytes backs two
 //! [`wl_buffer`] proxies at offsets 0 and `stride × height`.  The caller
 //! writes pixels into [`ShmPool::data_mut`], then passes the matching
 //! [`ShmPool::buffer`] to `wl_surface_attach`.
+//!
+//! sctk creates, maps and unmaps the shared memory; the pool and both buffers are
+//! destroyed when the [`ShmPool`] is dropped.
 
-// The workspace denies unsafe code; mapping the shared-memory pool and handing out its bytes has no safe form (DECISIONS.md).
-#![allow(unsafe_code)]
-
-use std::ffi::c_void;
-use std::os::unix::io::{AsFd, OwnedFd};
-use std::ptr::{self, NonNull};
-
-use rustix::fs::{MemfdFlags, ftruncate, memfd_create};
-use rustix::mm::{MapFlags, ProtFlags, mmap, munmap};
+use smithay_client_toolkit::shm::{Shm, raw::RawPool};
 use wayland_client::{
-    QueueHandle,
-    protocol::{wl_buffer, wl_shm, wl_shm_pool},
+    Dispatch, QueueHandle,
+    protocol::{wl_buffer, wl_shm},
 };
 
 use crate::{Error, Result};
@@ -27,93 +22,47 @@ use crate::{Error, Result};
 
 /// Double-buffered SHM pool.
 ///
-/// Allocates a `memfd` of `2 × stride × height` bytes and exposes two
+/// Holds `2 × stride × height` bytes of shared memory and exposes two
 /// [`wl_buffer`] proxies at offsets 0 and `stride × height`.
-///
-/// Generic over the Wayland event-dispatch state `D` so it can be created
-/// with any [`QueueHandle<D>`] without depending on [`crate::state::WaylandState`]
-/// directly.
-pub struct ShmPool<D: 'static> {
-    /// The underlying shared memory file; kept alive so the compositor can
-    /// continue reading it until `wl_buffer::release` fires.
-    _fd: OwnedFd,
-    /// CPU-side mapping of the entire pool (both frames).
-    ptr: NonNull<c_void>,
-    /// Total size of the mapping in bytes (`frame_size * 2`).
-    pool_size: usize,
+pub struct ShmPool {
+    /// The shared memory and its `wl_shm_pool`; both frames, contiguous.
+    pool: RawPool,
     /// Bytes per row (`width * 4`).
     stride: usize,
     /// Bytes for one frame (`stride * height`).
     frame_size: usize,
-    /// Wayland pool proxy; kept alive so `buffers` remain valid.
-    _pool: wl_shm_pool::WlShmPool,
     /// Two buffers at offsets 0 and `frame_size`.
     buffers: [wl_buffer::WlBuffer; 2],
-    /// Carries the `D` type parameter without storing a `D`.
-    _phantom: std::marker::PhantomData<D>,
 }
 
-// SAFETY: `ptr` is only accessed from a single thread and is freed in `Drop`.
-unsafe impl<D> Send for ShmPool<D> {}
-unsafe impl<D> Sync for ShmPool<D> {}
-
-impl<D: 'static> ShmPool<D>
-where
-    D: wayland_client::Dispatch<wl_shm_pool::WlShmPool, ()>,
-    D: wayland_client::Dispatch<wl_buffer::WlBuffer, ()>,
-{
+impl ShmPool {
     /// Allocate a new double-buffered SHM pool for a surface of `width × height`.
-    pub fn new(
-        wl_shm: &wl_shm::WlShm,
-        qh: &QueueHandle<D>,
-        width: u32,
-        height: u32,
-    ) -> Result<Self> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Wayland`] if the shared memory cannot be created or mapped.
+    pub fn new<D>(shm: &Shm, qh: &QueueHandle<D>, width: u32, height: u32) -> Result<Self>
+    where
+        D: Dispatch<wl_buffer::WlBuffer, ()> + 'static,
+    {
         let stride = width as usize * 4; // ARGB8888: 4 bytes/pixel
         let frame_size = stride * height as usize;
         let pool_size = frame_size * 2; // double-buffered
 
-        // ── Allocate shared memory file ────────────────────────────────────────
-        let fd: OwnedFd = memfd_create("wl_shm", MemfdFlags::CLOEXEC)
-            .map_err(|e| Error::Wayland(format!("memfd_create: {e}")))?;
-        ftruncate(&fd, pool_size as u64).map_err(|e| Error::Wayland(format!("ftruncate: {e}")))?;
-
-        // ── Map the pool into process address space ────────────────────────────
-        // SAFETY: fd is valid, size matches ftruncate, MAP_SHARED is correct for shm.
-        let raw: *mut c_void = unsafe {
-            mmap(
-                ptr::null_mut(),
-                pool_size,
-                ProtFlags::READ | ProtFlags::WRITE,
-                MapFlags::SHARED,
-                &fd,
-                0,
+        let mut pool = RawPool::new(pool_size, shm)
+            .map_err(|e| Error::Wayland(format!("wl_shm pool: {e}")))?;
+        let mut buffer = |offset: usize| {
+            pool.create_buffer(
+                offset as i32,
+                width as i32,
+                height as i32,
+                stride as i32,
+                wl_shm::Format::Argb8888,
+                (),
+                qh,
             )
-            .map_err(|e| Error::Wayland(format!("mmap: {e}")))?
         };
-        // SAFETY: rustix converts MAP_FAILED to Err; a successful mmap is never null.
-        let ptr: NonNull<c_void> = unsafe { NonNull::new_unchecked(raw) };
-
-        // ── Create Wayland pool + two buffers ──────────────────────────────────
-        let pool = wl_shm.create_pool(fd.as_fd(), pool_size as i32, qh, ());
-        let buf0 = pool.create_buffer(
-            0,
-            width as i32,
-            height as i32,
-            stride as i32,
-            wl_shm::Format::Argb8888,
-            qh,
-            (),
-        );
-        let buf1 = pool.create_buffer(
-            frame_size as i32,
-            width as i32,
-            height as i32,
-            stride as i32,
-            wl_shm::Format::Argb8888,
-            qh,
-            (),
-        );
+        let buffers = [buffer(0), buffer(frame_size)];
 
         tracing::debug!(
             "SHM pool: {} KiB ({width}×{height} ×2 frames)",
@@ -121,14 +70,10 @@ where
         );
 
         Ok(Self {
-            _fd: fd,
-            ptr,
-            pool_size,
+            pool,
             stride,
             frame_size,
-            _pool: pool,
-            buffers: [buf0, buf1],
-            _phantom: std::marker::PhantomData,
+            buffers,
         })
     }
 
@@ -138,14 +83,7 @@ where
     pub fn data_mut(&mut self, index: usize) -> &mut [u8] {
         debug_assert!(index < 2, "buffer index must be 0 or 1");
         let offset = self.frame_size * index;
-        // SAFETY: ptr is a valid mmap of `pool_size` bytes; offset + frame_size
-        // ≤ pool_size; lifetime tied to &mut self.
-        unsafe {
-            std::slice::from_raw_parts_mut(
-                (self.ptr.as_ptr() as *mut u8).add(offset),
-                self.frame_size,
-            )
-        }
+        &mut self.pool.mmap()[offset..offset + self.frame_size]
     }
 
     /// Reference to the [`wl_buffer`] for frame `index` (0 or 1).
@@ -163,20 +101,17 @@ where
     /// The design system's canvas creates two Cairo surfaces
     /// from consecutive halves of this mapping.
     ///
-    /// # Safety
-    ///
-    /// The returned pointer is valid for `pool_size` bytes and remains so as
-    /// long as this `ShmPool` is alive.  The caller must not outlive `self`.
+    /// The pointer is valid for `2 × stride × height` bytes as long as this
+    /// `ShmPool` is alive (the pool is never resized). The caller must not outlive `self`.
     pub fn data_both_frames_ptr(&mut self) -> *mut u8 {
-        self.ptr.as_ptr() as *mut u8
+        self.pool.mmap().as_mut_ptr()
     }
 }
 
-impl<D> Drop for ShmPool<D> {
+impl Drop for ShmPool {
     fn drop(&mut self) {
-        // SAFETY: ptr/pool_size came from a successful mmap and are only freed here.
-        unsafe { munmap(self.ptr.as_ptr(), self.pool_size).ok() };
-        // _fd, _pool, and buffers drop automatically; compositor releases them
-        // after the next wl_buffer::release event.
+        for buffer in &self.buffers {
+            buffer.destroy();
+        }
     }
 }

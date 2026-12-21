@@ -18,9 +18,8 @@ pub const MIME_TEXT_PLAIN: &str = "text/plain";
 /// read end of the pipe used to receive clipboard data from the compositor.
 #[derive(Default)]
 pub struct ClipboardState {
-    /// The current data offer from the compositor; `None` when no selection
-    /// is active.  Dropping a `WlDataOffer` automatically sends `destroy`
-    /// (it is a destructor-typed request in the protocol).
+    /// The current selection's data offer; `None` when no selection is active.
+    /// sctk destroys it when the compositor replaces the selection.
     pub offer: Option<wl_data_offer::WlDataOffer>,
     /// Negotiated MIME type for the current offer.
     pub mime_type: Option<String>,
@@ -37,7 +36,6 @@ impl ClipboardState {
     /// Called when a new `wl_data_offer` arrives (replacing the previous one)
     /// or when the compositor clears the selection.
     pub fn reset(&mut self) {
-        // Dropping WlDataOffer sends the destructor request automatically.
         self.offer = None;
         // Dropping OwnedFd closes the file descriptor.
         self.read_fd = None;
@@ -90,6 +88,15 @@ impl ClipboardState {
         tracing::debug!("Clipboard paste started");
         true
     }
+}
+
+/// The text MIME type to paste from an offer of `types`: UTF-8 plain text, else plain
+/// text, else none.
+pub fn pick_mime_type(types: &[String]) -> Option<String> {
+    [MIME_TEXT_UTF8, MIME_TEXT_PLAIN]
+        .into_iter()
+        .find(|wanted| types.iter().any(|t| t == wanted))
+        .map(str::to_owned)
 }
 
 /// Decode `chunk`, following the bytes left in `pending` by the previous
