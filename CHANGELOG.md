@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The crates moved into `crates/`, each in the folder of its name.
+- **Breaking**: `libtofi-rs` is now `tofi-rs-core` (Rust path `tofi_rs_core`);
+  depend on `tofi-rs-core` instead.
+- Tags no longer publish to crates.io for now: a release is on GitHub only.
+
 ## [1.2.0] - 2026-12-08
 
 libtofi-rs API change: `EntryConfig` gains a public `hint_font` field, so code that builds it with a struct literal must set it or use `..EntryConfig::default()`.
