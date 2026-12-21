@@ -125,7 +125,7 @@ fn a_clean_file_has_no_problems() {
 
 #[test]
 fn the_example_files_have_no_problems() {
-    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples");
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     for name in [
         "config/config.toml",
         "config/maximal.toml",

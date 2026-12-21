@@ -1,11 +1,11 @@
 # tofi-rs
 
 The `tofi` binary: a Wayland application launcher in dmenu, run and drun modes. How to use
-it is in the [README](../README.md).
+it is in the [README](../../README.md).
 
 May depend on: `libtofi-rs`, `tofi-rs-gui-ui`, `tofi-rs-gui-cairo`, `tofi-rs-gui-vello`,
 `tofi-rs-wayland`; restricted libraries: `clap`, `toml`, `tracing-subscriber`
-([docs/CRATES.md](../docs/CRATES.md)).
+([docs/CRATES.md](../../docs/CRATES.md)).
 
 | Module | What |
 | ------ | ---- |

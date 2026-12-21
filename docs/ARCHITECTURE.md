@@ -17,8 +17,8 @@ onto this repository.
 | `tofi-rs-gui-vello` | Renderer (`vello_cpu` + Parley) | Pure-Rust double-buffered `vello_cpu` canvas, frame painting and clipping, and Parley text layout/painting for the launcher |
 | `tofi-rs` | Frontend | The binary: cli, config, settings, logger, history, the loop, the launcher's screen (state, view model, view) |
 
-What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit at the
-repository root, not in `crates/` (§2).
+What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit in
+`crates/` (§2).
 
 ---
 
@@ -142,11 +142,11 @@ crates/
     src/                #   ui/ (the loop, input), screens/, widgets/
 ```
 
-Names are the project's: an existing `lib<name>` or `<name>-cli` keeps its name, as long as
-the layers stay apart. **This repository** keeps its crates at the root, not in `crates/`:
-§0 lists them. Shared dependency versions live in `[workspace.dependencies]`, the
-workspace's own crates included; crates use `name.workspace = true`. Every crate has
-`[lints] workspace = true`.
+Names are the project's: an existing `lib<name>` or `<name>-cli` keeps its name, as long
+as the layers stay apart. **This repository** keeps its crates in `crates/`, each in the
+folder of its name: §0 lists them. Shared dependency versions live in
+`[workspace.dependencies]`, the workspace's own crates included; crates use
+`name.workspace = true`. Every crate has `[lints] workspace = true`.
 
 ---
 
@@ -362,7 +362,7 @@ Tests must never touch the user's real files, services or network:
 - Network code is tested against a local mock server, never a live API.
 - Tests that need real hardware or services are `#[ignore]`, with the reason in the
   attribute and a manual checklist in the docs.
-- `tofi/tests/live.rs` runs the real binary in a private headless sway and types
+- `crates/tofi-rs/tests/live.rs` runs the real binary in a private headless sway and types
   into it with a virtual keyboard. It needs `sway` on `PATH` and is skipped
   without it, unless `TOFI_LIVE_TESTS=1` (set in CI), where that is a failure.
 

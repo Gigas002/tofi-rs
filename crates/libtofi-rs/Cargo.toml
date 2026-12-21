@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 keywords = ["wayland", "launcher", "tofi", "layer-shell"]
 categories = ["gui"]
-readme = "../README.md"
+readme = "../../README.md"
 
 [lints]
 workspace = true

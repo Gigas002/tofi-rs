@@ -6,7 +6,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  # tofi/tests/live.rs runs tofi in a headless sway; fail instead of skipping
+  # crates/tofi-rs/tests/live.rs runs tofi in a headless sway; fail instead of skipping
   # when sway is missing.
   TOFI_LIVE_TESTS: "1"
 

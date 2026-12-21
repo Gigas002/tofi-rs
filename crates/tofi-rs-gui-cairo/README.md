@@ -5,7 +5,7 @@ The default Cairo and Pango renderer for tofi-rs: draws the launcher from
 caller gives it. It knows no domain types and no Wayland.
 
 May depend on: `tofi-rs-gui-ui`; restricted libraries: `cairo-rs`, `pango`, `pangocairo`
-([docs/CRATES.md](../docs/CRATES.md)).
+([docs/CRATES.md](../../docs/CRATES.md)).
 
 | Module | What |
 | ------ | ---- |

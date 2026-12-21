@@ -6,7 +6,7 @@ knows no domain types and no Wayland: renderer crates (`tofi-rs-gui-cairo`,
 `tofi-rs-gui-vello`) depend on it to draw the plain values it defines.
 
 May depend on: no workspace crate; no restricted libraries
-([docs/CRATES.md](../docs/CRATES.md)).
+([docs/CRATES.md](../../docs/CRATES.md)).
 
 | Module | What |
 | ------ | ---- |
