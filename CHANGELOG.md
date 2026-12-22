@@ -8,6 +8,9 @@
 - **Breaking**: `libtofi-rs` is now `tofi-rs-core` (Rust path `tofi_rs_core`);
   depend on `tofi-rs-core` instead.
 - Tags no longer publish to crates.io for now: a release is on GitHub only.
+- The keymap the compositor sends is read instead of mapped, and the drun tests pass
+  the environment in instead of setting it: no `unsafe` left outside drawing into the
+  shared-memory pool.
 - The Wayland connection is built on smithay-client-toolkit, at its protocol versions
   (`wl_compositor` 6, `wl_seat` 10, `zwlr_layer_shell_v1` 4). Without a fractional
   scale, the buffer follows the integer scale the compositor prefers for the surface.

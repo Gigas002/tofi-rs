@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use xkbcommon::xkb::{Keysym, keysyms};
 
-use super::{KeyboardState, RepeatInfo, keysym_to_linux_key};
+use super::{KeyboardState, RepeatInfo, keysym_to_linux_key, read_keymap};
 use crate::evdev::{
     KEY_B, KEY_BACKSPACE, KEY_C, KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_F, KEY_G, KEY_H, KEY_HOME,
     KEY_J, KEY_K, KEY_KPENTER, KEY_L, KEY_LEFT, KEY_LEFTBRACE, KEY_M, KEY_N, KEY_P, KEY_PAGEDOWN,
@@ -74,6 +74,59 @@ fn new_physical_does_not_panic() {
 #[test]
 fn new_logical_does_not_panic() {
     let _ = KeyboardState::new(false);
+}
+
+/// A keymap that compiles without xkeyboard-config's include files.
+const KEYMAP: &str = "xkb_keymap {
+    xkb_keycodes { <AC01> = 38; };
+    xkb_types { };
+    xkb_compat { };
+    xkb_symbols { key <AC01> { [ a ] }; };
+};";
+
+/// An fd over `text` and its terminating NUL, as a compositor sends it, with the file
+/// offset left at the end (as after another client read the same open file).
+fn keymap_fd(text: &str) -> (std::os::fd::OwnedFd, u32) {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    // Tests run in parallel: each call gets a file of its own.
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let path = std::env::temp_dir().join(format!(
+        "tofi-rs-keymap-test-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .expect("create the keymap file");
+    std::fs::remove_file(&path).expect("unlink the keymap file");
+    file.write_all(text.as_bytes()).expect("write the keymap");
+    file.write_all(&[0]).expect("write the NUL");
+    (file.into(), text.len() as u32 + 1)
+}
+
+#[test]
+fn a_keymap_is_read_from_the_start_without_its_nul() {
+    let (fd, size) = keymap_fd(KEYMAP);
+    assert_eq!(read_keymap(fd, size).expect("read"), KEYMAP);
+}
+
+#[test]
+fn a_keymap_shorter_than_its_size_is_an_error() {
+    let (fd, size) = keymap_fd("xkb_keymap { };");
+    assert!(read_keymap(fd, size + 10).is_err());
+}
+
+#[test]
+fn a_keymap_from_the_compositor_makes_the_keyboard_ready() {
+    let mut keyboard = KeyboardState::new(true);
+    let (fd, size) = keymap_fd(KEYMAP);
+    keyboard.load_keymap_from_fd(fd, size);
+    assert!(keyboard.is_ready());
 }
 
 #[test]

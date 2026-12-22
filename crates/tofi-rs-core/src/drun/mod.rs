@@ -63,20 +63,64 @@ pub struct DesktopEntry {
 // Desktop entry parsing
 // ---------------------------------------------------------------------------
 
-/// Parse locale strings from `LANG` / `LANGUAGE`.
-///
-/// Returns `(lang, territory)` where territory may be empty, e.g.
-/// `("en", "US")` from `en_US.UTF-8`.
-fn current_locale() -> (String, String) {
-    let lang = std::env::var("LANG")
-        .or_else(|_| std::env::var("LANGUAGE"))
-        .unwrap_or_default();
+/// What the entries are localised and filtered for: the locale (`LANG`, else
+/// `LANGUAGE`) and the current desktops (`XDG_CURRENT_DESKTOP`). Read from the
+/// environment once per scan or cache access; tests build one instead of
+/// changing the process environment.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Session {
+    /// The language, e.g. `en` from `en_US.UTF-8`; empty when unset.
+    lang: String,
+    /// The territory, e.g. `US` from `en_US.UTF-8`; may be empty.
+    territory: String,
+    /// `XDG_CURRENT_DESKTOP`, colon-separated; `None` when unset.
+    desktop: Option<String>,
+}
 
-    let base = lang.split('.').next().unwrap_or("").to_owned();
-    let mut parts = base.splitn(2, '_');
-    let language = parts.next().unwrap_or("").to_owned();
-    let territory = parts.next().unwrap_or("").to_owned();
-    (language, territory)
+impl Session {
+    /// The session of this process's environment.
+    fn from_env() -> Self {
+        let locale = std::env::var("LANG")
+            .or_else(|_| std::env::var("LANGUAGE"))
+            .ok();
+        Self::new(
+            locale.as_deref(),
+            std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref(),
+        )
+    }
+
+    /// A session for the `locale` string (such as `en_US.UTF-8`) and the
+    /// `desktop` list.
+    fn new(locale: Option<&str>, desktop: Option<&str>) -> Self {
+        let base = locale.unwrap_or("").split('.').next().unwrap_or("");
+        let mut parts = base.splitn(2, '_');
+        Self {
+            lang: parts.next().unwrap_or("").to_owned(),
+            territory: parts.next().unwrap_or("").to_owned(),
+            desktop: desktop.map(str::to_owned),
+        }
+    }
+
+    /// Whether any of `desktops` is one of the current desktops.
+    fn on_desktop(&self, desktops: &[String]) -> bool {
+        self.desktop.as_deref().is_some_and(|current| {
+            current
+                .split(':')
+                .any(|d| desktops.iter().any(|entry| entry == d))
+        })
+    }
+
+    /// The cache's first line: its format, and the language and desktop the
+    /// entries were localised and filtered (`OnlyShowIn`/`NotShowIn`) for, so
+    /// a cache made for another one is rescanned rather than used.
+    fn cache_header(&self) -> String {
+        format!(
+            "{CACHE_FORMAT} lang={}_{} desktop={}",
+            self.lang,
+            self.territory,
+            self.desktop.as_deref().unwrap_or("")
+        )
+    }
 }
 
 /// Pick the best localised value from a map of `key[locale] → value`.
@@ -106,8 +150,13 @@ fn best_locale<'a>(
 /// Returns `None` if the entry should be skipped (Hidden, NoDisplay, or
 /// filtered by OnlyShowIn/NotShowIn).
 pub fn parse_entry(id: &str, path: &Path) -> Option<DesktopEntry> {
+    parse_entry_for(id, path, &Session::from_env())
+}
+
+/// [`parse_entry`] for `session`.
+fn parse_entry_for(id: &str, path: &Path, session: &Session) -> Option<DesktopEntry> {
     let content = fs::read_to_string(path).ok()?;
-    let (lang, territory) = current_locale();
+    let (lang, territory) = (&session.lang, &session.territory);
 
     // We only care about the [Desktop Entry] section.
     let mut in_section = false;
@@ -184,16 +233,16 @@ pub fn parse_entry(id: &str, path: &Path) -> Option<DesktopEntry> {
     }
 
     // OnlyShowIn / NotShowIn filtering.
-    if !only_show_in.is_empty() && !matches_current_desktop(&only_show_in) {
+    if !only_show_in.is_empty() && !session.on_desktop(&only_show_in) {
         return None;
     }
-    if !not_show_in.is_empty() && matches_current_desktop(&not_show_in) {
+    if !not_show_in.is_empty() && session.on_desktop(&not_show_in) {
         return None;
     }
 
-    let raw_name = best_locale(&names, &lang, &territory)?.to_owned();
+    let raw_name = best_locale(&names, lang, territory)?.to_owned();
     let name = utf8_normalize(&raw_name);
-    let keywords = best_locale(&keywords_map, &lang, &territory)
+    let keywords = best_locale(&keywords_map, lang, territory)
         .unwrap_or("")
         .to_owned();
 
@@ -208,31 +257,31 @@ pub fn parse_entry(id: &str, path: &Path) -> Option<DesktopEntry> {
     })
 }
 
-/// Check whether any of `desktops` matches `$XDG_CURRENT_DESKTOP`.
-fn matches_current_desktop(desktops: &[String]) -> bool {
-    let current = match std::env::var("XDG_CURRENT_DESKTOP") {
-        Ok(v) => v,
-        Err(_) => return false,
-    };
-    current
-        .split(':')
-        .any(|d| desktops.iter().any(|entry| entry == d))
-}
-
 // ---------------------------------------------------------------------------
 // Discovery
 // ---------------------------------------------------------------------------
 
 /// Resolve the list of `…/applications/` directories to scan.
 pub fn application_dirs() -> Vec<PathBuf> {
-    let data_home = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share"))
-        });
+    application_dirs_from(
+        std::env::var_os("XDG_DATA_HOME"),
+        std::env::var_os("HOME"),
+        std::env::var("XDG_DATA_DIRS").ok(),
+    )
+}
 
-    let data_dirs_str =
-        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| DEFAULT_DATA_DIRS.to_owned());
+/// [`application_dirs`] for these values of `XDG_DATA_HOME`, `HOME` and
+/// `XDG_DATA_DIRS`.
+fn application_dirs_from(
+    xdg_data_home: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+    xdg_data_dirs: Option<String>,
+) -> Vec<PathBuf> {
+    let data_home = xdg_data_home
+        .map(PathBuf::from)
+        .or_else(|| home.map(|h| PathBuf::from(h).join(".local").join("share")));
+
+    let data_dirs_str = xdg_data_dirs.unwrap_or_else(|| DEFAULT_DATA_DIRS.to_owned());
 
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Some(home) = data_home {
@@ -249,6 +298,11 @@ pub fn application_dirs() -> Vec<PathBuf> {
 /// Enforces uniqueness: the first (highest-precedence) file with a given ID
 /// wins, matching the Desktop Entry Specification.
 pub fn scan(dirs: &[PathBuf]) -> Vec<DesktopEntry> {
+    scan_for(dirs, &Session::from_env())
+}
+
+/// [`scan`] for `session`.
+fn scan_for(dirs: &[PathBuf], session: &Session) -> Vec<DesktopEntry> {
     tracing::debug!(dirs = dirs.len(), "scanning application directories");
     // id → entry; insertion order maintained via a vec for sorting.
     let mut seen: HashMap<String, ()> = HashMap::new();
@@ -276,7 +330,7 @@ pub fn scan(dirs: &[PathBuf]) -> Vec<DesktopEntry> {
             }
             seen.insert(id.clone(), ());
 
-            if let Some(entry) = parse_entry(&id, path) {
+            if let Some(entry) = parse_entry_for(&id, path, session) {
                 tracing::trace!(id = entry.id, name = entry.name, "parsed desktop entry");
                 entries.push(entry);
             } else {
@@ -294,27 +348,20 @@ pub fn scan(dirs: &[PathBuf]) -> Vec<DesktopEntry> {
 // Cache
 // ---------------------------------------------------------------------------
 
-/// The cache's first line: its format, and the language and desktop the
-/// entries were localised and filtered (`OnlyShowIn`/`NotShowIn`) for, so a
-/// cache made for another one is rescanned rather than used.
-fn cache_header() -> String {
-    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    header_for(&current_locale(), &desktop)
-}
-
-fn header_for((lang, territory): &(String, String), desktop: &str) -> String {
-    format!("{CACHE_FORMAT} lang={lang}_{territory} desktop={desktop}")
-}
-
 /// Save `entries` to `path` in a null-byte–separated format.
 ///
-/// The first line is a header (see `cache_header`) so that caches in another
+/// The first line is a header (see `Session::cache_header`) so that caches in another
 /// format, or made for another language or desktop, can be detected and
 /// discarded.
 ///
 /// Record layout (after header, one per line):
 /// `{id}\0{name}\0{path}\0{keywords}\0{exec}\0{icon}\0{terminal}\n`
 pub fn save_cache(entries: &[DesktopEntry], path: &Path) -> io::Result<()> {
+    save_cache_for(entries, path, &Session::from_env())
+}
+
+/// [`save_cache`] for `session`.
+fn save_cache_for(entries: &[DesktopEntry], path: &Path, session: &Session) -> io::Result<()> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -322,7 +369,7 @@ pub fn save_cache(entries: &[DesktopEntry], path: &Path) -> io::Result<()> {
     }
     let file = fs::File::create(path)?;
     let mut w = io::BufWriter::new(file);
-    writeln!(w, "{}", cache_header())?;
+    writeln!(w, "{}", session.cache_header())?;
     for e in entries {
         writeln!(
             w,
@@ -347,11 +394,16 @@ pub fn save_cache(entries: &[DesktopEntry], path: &Path) -> io::Result<()> {
 /// [`save_cache`] would write now: another format (such as C tofi's), or
 /// another language or desktop. Callers then scan afresh.
 pub fn load_cache(path: &Path) -> io::Result<Vec<DesktopEntry>> {
+    load_cache_for(path, &Session::from_env())
+}
+
+/// [`load_cache`] for `session`.
+fn load_cache_for(path: &Path, session: &Session) -> io::Result<Vec<DesktopEntry>> {
     let file = fs::File::open(path)?;
     let mut reader = io::BufReader::new(file);
     let mut header = String::new();
     reader.read_line(&mut header)?;
-    if header.trim_end() != cache_header() {
+    if header.trim_end() != session.cache_header() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "made in another format, or for another language or desktop",
@@ -392,11 +444,20 @@ fn dirs_mtime(dirs: &[PathBuf]) -> Option<SystemTime> {
 /// the wrong header (e.g. a stale C-tofi cache) all trigger a fresh scan and
 /// re-write of the cache file.
 pub fn entries_cached(dirs: &[PathBuf], cache_path: &Path) -> io::Result<Vec<DesktopEntry>> {
+    entries_cached_for(dirs, cache_path, &Session::from_env())
+}
+
+/// [`entries_cached`] for `session`.
+fn entries_cached_for(
+    dirs: &[PathBuf],
+    cache_path: &Path,
+    session: &Session,
+) -> io::Result<Vec<DesktopEntry>> {
     match fs::metadata(cache_path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             tracing::debug!("drun: no cache found, scanning");
-            let entries = scan(dirs);
-            let _ = save_cache(&entries, cache_path);
+            let entries = scan_for(dirs, session);
+            let _ = save_cache_for(&entries, cache_path, session);
             Ok(entries)
         }
         Err(e) => Err(e),
@@ -405,11 +466,11 @@ pub fn entries_cached(dirs: &[PathBuf], cache_path: &Path) -> io::Result<Vec<Des
             let stale = dirs_mtime(dirs).map(|m| m > cache_mtime).unwrap_or(false);
             if stale {
                 tracing::debug!("drun: cache is stale, rescanning");
-                let entries = scan(dirs);
-                let _ = save_cache(&entries, cache_path);
+                let entries = scan_for(dirs, session);
+                let _ = save_cache_for(&entries, cache_path, session);
                 Ok(entries)
             } else {
-                match load_cache(cache_path) {
+                match load_cache_for(cache_path, session) {
                     Ok(entries) => Ok(entries),
                     Err(e) if e.kind() == io::ErrorKind::InvalidData => {
                         // Expected after an upgrade or a change of language
@@ -419,8 +480,8 @@ pub fn entries_cached(dirs: &[PathBuf], cache_path: &Path) -> io::Result<Vec<Des
                             cache_path.display(),
                             e
                         );
-                        let entries = scan(dirs);
-                        let _ = save_cache(&entries, cache_path);
+                        let entries = scan_for(dirs, session);
+                        let _ = save_cache_for(&entries, cache_path, session);
                         Ok(entries)
                     }
                     Err(e) => Err(e),
