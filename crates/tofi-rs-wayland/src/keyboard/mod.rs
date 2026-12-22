@@ -85,30 +85,29 @@ impl KeyboardState {
         }
     }
 
-    /// Load and install a keymap directly from the compositor-provided fd.
+    /// Load and install a keymap from the compositor-provided fd.
     ///
-    /// Uses `mmap` internally (via `xkb::Keymap::new_from_fd`) so the fd
-    /// position does not matter — this avoids the 0-byte read bug that
-    /// occurred when reading the fd to a `String` first.
+    /// Reads `size` bytes at offset 0 (`pread`), so the fd's
+    /// position does not matter: this avoids the 0-byte read bug of reading the fd
+    /// to a `String` from its current offset, without the `unsafe` mapping of
+    /// `xkb::Keymap::new_from_fd`.
     ///
     /// `size` is the byte length reported in the `wl_keyboard::keymap` event;
     /// a size of 0 means the compositor sent a null/reset keymap and is ignored.
-    #[allow(unsafe_code)]
     pub fn load_keymap_from_fd(&mut self, fd: OwnedFd, size: u32) {
-        tracing::debug!("KeyboardState: loading keymap via mmap (size={size} bytes)");
+        tracing::debug!("KeyboardState: loading keymap (size={size} bytes)");
         if size == 0 {
             tracing::warn!("KeyboardState: compositor sent keymap with size=0; ignoring");
             return;
         }
-        let result = unsafe {
-            xkb::Keymap::new_from_fd(
+        let result = read_keymap(fd, size).map(|text| {
+            xkb::Keymap::new_from_string(
                 &self.context,
-                fd,
-                size as usize,
+                text,
                 xkb::KEYMAP_FORMAT_TEXT_V1,
                 xkb::KEYMAP_COMPILE_NO_FLAGS,
             )
-        };
+        });
         match result {
             Ok(Some(km)) => {
                 let st = xkb::State::new(&km);
@@ -120,7 +119,7 @@ impl KeyboardState {
                 tracing::error!("KeyboardState: xkbcommon rejected keymap (returned null)");
             }
             Err(e) => {
-                tracing::error!("KeyboardState: failed to mmap keymap fd: {e}");
+                tracing::error!("KeyboardState: failed to read keymap fd: {e}");
             }
         }
     }
@@ -281,6 +280,22 @@ pub fn keysym_to_linux_key(sym: Keysym) -> u32 {
         keysyms::KEY_m => KEY_M,
         _ => u32::MAX,
     }
+}
+
+/// The keymap text the compositor sent: `size` bytes from the start of `fd`. Read at
+/// offset 0 (`pread`), so a file offset the compositor shares between clients is neither
+/// used nor moved; one copy of a few dozen kilobytes per keymap, where a mapping needed
+/// `unsafe`.
+fn read_keymap(fd: OwnedFd, size: u32) -> std::io::Result<String> {
+    use std::os::unix::fs::FileExt;
+
+    let mut bytes = vec![0; size as usize];
+    std::fs::File::from(fd).read_exact_at(&mut bytes, 0)?;
+    // The size counts the text's terminating NUL.
+    if let Some(end) = bytes.iter().position(|&b| b == 0) {
+        bytes.truncate(end);
+    }
+    String::from_utf8(bytes).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
 }
 
 #[cfg(test)]
