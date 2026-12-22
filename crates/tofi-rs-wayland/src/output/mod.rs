@@ -6,7 +6,7 @@ use wayland_client::protocol::wl_output;
 
 /// Information about a bound `wl_output`.
 ///
-/// Populated during the second roundtrip.  `name` is empty for compositors
+/// Kept up to date from sctk's output state.  `name` is empty for compositors
 /// that advertise `wl_output` < version 4.
 #[derive(Debug, Clone)]
 pub struct OutputInfo {
@@ -30,15 +30,25 @@ pub struct OutputInfo {
 }
 
 impl OutputInfo {
-    pub(crate) fn new(output: wl_output::WlOutput) -> Self {
+    /// The output as sctk's output state describes it: the current mode, and the
+    /// logical size from `zxdg_output_v1` when the compositor has it.
+    pub(crate) fn from_sctk(
+        output: wl_output::WlOutput,
+        info: &smithay_client_toolkit::output::OutputInfo,
+    ) -> Self {
+        let (width, height) = info
+            .modes
+            .iter()
+            .find(|m| m.current)
+            .map_or((0, 0), |m| m.dimensions);
         Self {
             output,
-            name: String::new(),
-            scale: 1,
-            width: 0,
-            height: 0,
-            transform: wl_output::Transform::Normal,
-            xdg_logical_size: None,
+            name: info.name.clone().unwrap_or_default(),
+            scale: info.scale_factor,
+            width,
+            height,
+            transform: info.transform,
+            xdg_logical_size: info.logical_size,
         }
     }
 

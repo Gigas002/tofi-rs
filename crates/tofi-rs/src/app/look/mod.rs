@@ -173,14 +173,14 @@ pub(crate) fn anchor_to_layer(anchor: crate::theme::Anchor) -> tofi_rs_wayland::
     use crate::theme::Anchor as A;
     use tofi_rs_wayland::Anchor;
     match anchor {
-        A::TopLeft => Anchor::Top | Anchor::Left,
-        A::Top => Anchor::Top | Anchor::Left | Anchor::Right,
-        A::TopRight => Anchor::Top | Anchor::Right,
-        A::Right => Anchor::Right | Anchor::Top | Anchor::Bottom,
-        A::BottomRight => Anchor::Bottom | Anchor::Right,
-        A::Bottom => Anchor::Bottom | Anchor::Left | Anchor::Right,
-        A::BottomLeft => Anchor::Bottom | Anchor::Left,
-        A::Left => Anchor::Left | Anchor::Top | Anchor::Bottom,
+        A::TopLeft => Anchor::TOP | Anchor::LEFT,
+        A::Top => Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
+        A::TopRight => Anchor::TOP | Anchor::RIGHT,
+        A::Right => Anchor::RIGHT | Anchor::TOP | Anchor::BOTTOM,
+        A::BottomRight => Anchor::BOTTOM | Anchor::RIGHT,
+        A::Bottom => Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
+        A::BottomLeft => Anchor::BOTTOM | Anchor::LEFT,
+        A::Left => Anchor::LEFT | Anchor::TOP | Anchor::BOTTOM,
         A::Center => Anchor::empty(),
     }
 }

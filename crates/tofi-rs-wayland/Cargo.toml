@@ -15,11 +15,12 @@ workspace = true
 [dependencies]
 thiserror = "2"
 tracing = "0.1"
-rustix = { version = "1", features = ["mm", "pipe"] }
+rustix = { version = "1", features = ["pipe"] }
 # Wayland stack — all three must resolve to the same wayland-client major.
+# sctk without calloop or its own xkbcommon: the keyboard stays ours.
+smithay-client-toolkit = { version = "0.21", default-features = false }
 wayland-client = "0.31"
-wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
-wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 # XKB keyboard state — keymap parsing and modifier tracking.
 xkbcommon = "0.9"
 

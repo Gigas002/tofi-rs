@@ -13,12 +13,14 @@
 //! A `wp_viewport` is set up when `wp_viewporter` is present so the compositor
 //! maps the physical buffer back to the logical size, enabling fractional HiDPI.
 
+use smithay_client_toolkit::shell::wlr_layer::{
+    Anchor, KeyboardInteractivity, Layer, LayerSurface,
+};
 use wayland_client::{EventQueue, QueueHandle, protocol::wl_surface};
 use wayland_protocols::wp::{
     fractional_scale::v1::client::wp_fractional_scale_v1,
     viewporter::client::{wp_viewport, wp_viewporter},
 };
-use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
 use crate::scale::scale_apply;
 use crate::shm::ShmPool;
@@ -38,7 +40,7 @@ pub struct SurfaceConfig {
     /// Logical height in pixels (0 = let compositor decide).
     pub height: u32,
     /// Edges the surface is anchored to.
-    pub anchor: zwlr_layer_surface_v1::Anchor,
+    pub anchor: Anchor,
     /// Exclusive zone: -1 = ignore others, 0 = avoid, >0 = claim space.
     pub exclusive_zone: i32,
     /// Space from the top edge.
@@ -59,8 +61,8 @@ pub struct SurfaceConfig {
 pub struct SurfaceState {
     /// The Wayland surface.
     pub wl_surface: wl_surface::WlSurface,
-    /// Its layer-shell role.
-    pub layer_surface: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+    /// Its layer-shell role (sctk acknowledges its configures).
+    pub layer_surface: LayerSurface,
     /// Logical width as reported by the `configure` event.
     pub width: u32,
     /// Logical height as reported by the `configure` event.
@@ -74,7 +76,7 @@ pub struct SurfaceState {
     /// `true` once `ack_configure` has been sent.
     pub configured: bool,
     /// Double-buffered SHM pool; `None` until after the configure roundtrip.
-    pub shm: Option<ShmPool<WaylandState>>,
+    pub shm: Option<ShmPool>,
     /// Index of the buffer currently being written (0 or 1).
     pub index: usize,
     /// Viewport for fractional-scale presentation; `None` if not supported.
@@ -122,31 +124,20 @@ pub fn create_surface(
 ) -> Result<()> {
     let qh: QueueHandle<WaylandState> = event_queue.handle();
 
-    let compositor = state
-        .compositor
-        .as_ref()
-        .ok_or_else(|| Error::Wayland("wl_compositor missing".into()))?;
-    let layer_shell = state
-        .layer_shell
-        .as_ref()
-        .ok_or_else(|| Error::Wayland("zwlr_layer_shell_v1 missing".into()))?;
-
     // ── 1. Create wl_surface + layer surface ─────────────────────────────────
-    let wl_surface: wl_surface::WlSurface = compositor.create_surface(&qh, ());
+    let wl_surface = state.compositor.create_surface(&qh);
     tracing::debug!("Created wl_surface");
 
     let wl_output = cfg.output.as_ref().map(|o| &o.output);
-    let layer_surface: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1 = layer_shell.get_layer_surface(
-        &wl_surface,
-        wl_output,
-        zwlr_layer_shell_v1::Layer::Overlay,
-        "launcher".to_owned(),
+    let layer_surface = state.layer_shell.create_layer_surface(
         &qh,
-        (),
+        wl_surface.clone(),
+        Layer::Overlay,
+        Some("launcher"),
+        wl_output,
     );
 
-    layer_surface
-        .set_keyboard_interactivity(zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive);
+    layer_surface.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
     tracing::debug!("Layer surface: keyboard_interactivity=Exclusive");
 
     tracing::debug!(
@@ -156,10 +147,10 @@ pub fn create_surface(
     );
     tracing::debug!(
         "Layer surface: anchor breakdown — top={} bottom={} left={} right={}",
-        cfg.anchor.contains(zwlr_layer_surface_v1::Anchor::Top),
-        cfg.anchor.contains(zwlr_layer_surface_v1::Anchor::Bottom),
-        cfg.anchor.contains(zwlr_layer_surface_v1::Anchor::Left),
-        cfg.anchor.contains(zwlr_layer_surface_v1::Anchor::Right),
+        cfg.anchor.contains(Anchor::TOP),
+        cfg.anchor.contains(Anchor::BOTTOM),
+        cfg.anchor.contains(Anchor::LEFT),
+        cfg.anchor.contains(Anchor::RIGHT),
     );
     layer_surface.set_anchor(cfg.anchor);
     layer_surface.set_exclusive_zone(cfg.exclusive_zone);
@@ -206,6 +197,7 @@ pub fn create_surface(
     // ── 2. Attach fractional scale listener (before commit) ───────────────────
     // Reset any previously stored scale so we detect a fresh value.
     state.fractional_scale = 0;
+    state.surface_scale = None;
     let _frac_scale: Option<wp_fractional_scale_v1::WpFractionalScaleV1> =
         state.fractional_scale_manager.as_ref().map(|mgr| {
             let fs = mgr.get_fractional_scale(&wl_surface, &qh, ());
@@ -280,12 +272,12 @@ pub fn create_surface(
     }
 
     // ── 6. Determine effective scale ──────────────────────────────────────────
-    // If fractional scale arrived, use it. Otherwise fall back to integer scale
-    // from the target output (or 1× if unknown).
-    let int_scale = cfg
-        .output
-        .as_ref()
-        .map(|o| o.scale)
+    // If fractional scale arrived, use it. Otherwise the integer scale the
+    // compositor prefers for the surface (wl_surface v6 `preferred_buffer_scale`),
+    // else the target output's (or 1× if unknown).
+    let int_scale = state
+        .surface_scale
+        .or_else(|| cfg.output.as_ref().map(|o| o.scale))
         .or_else(|| state.outputs.first().map(|o| o.scale))
         .unwrap_or(1);
 
@@ -340,11 +332,7 @@ pub fn create_surface(
     }
 
     // ── 10. Allocate double-buffered SHM pool at physical dimensions ──────────
-    let wl_shm = state
-        .shm
-        .as_ref()
-        .ok_or_else(|| Error::Wayland("wl_shm missing".into()))?;
-    let mut pool = ShmPool::new(wl_shm, &qh, phys_w, phys_h)?;
+    let mut pool = ShmPool::new(&state.shm, &qh, phys_w, phys_h)?;
 
     // Pre-fill both frames with the background colour.
     fill_argb8888(pool.data_mut(0), bg);

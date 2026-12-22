@@ -8,6 +8,22 @@
 - **Breaking**: `libtofi-rs` is now `tofi-rs-core` (Rust path `tofi_rs_core`);
   depend on `tofi-rs-core` instead.
 - Tags no longer publish to crates.io for now: a release is on GitHub only.
+- The Wayland connection is built on smithay-client-toolkit, at its protocol versions
+  (`wl_compositor` 6, `wl_seat` 10, `zwlr_layer_shell_v1` 4). Without a fractional
+  scale, the buffer follows the integer scale the compositor prefers for the surface.
+  Performance: no change expected, by reading the code (not measured): the same two
+  buffers alternate as before.
+- **Breaking** for code using `tofi-rs-wayland` directly: `Anchor` is
+  smithay-client-toolkit's (`Anchor::TOP`…), `WaylandState`'s compositor, shm and layer
+  shell are its states, and `ShmPool` has no type parameter.
+
+### Fixed
+
+- The pointer shows the default arrow over the launcher (through `wp_cursor_shape_v1`)
+  unless `hide_cursor` is set; before, it kept the cursor it came with.
+- A replaced clipboard offer is destroyed, and a drag over the launcher no longer
+  replaces the clipboard offer that Ctrl+V pastes.
+- The shared-memory pool and its buffers are destroyed when dropped.
 
 ## [1.2.0] - 2026-12-08
 
