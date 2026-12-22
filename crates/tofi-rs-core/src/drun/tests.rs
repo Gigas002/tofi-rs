@@ -1,18 +1,17 @@
 //! Unit tests for `tofi_rs_core::drun`.
-// The workspace denies unsafe code; override here because tests
-// need unsafe {{std::env::set_var}} / {{remove_var}} (made unsafe in Rust 1.87).
-#![allow(unsafe_code)]
+//!
+//! They never change the process environment: what drun reads from it is
+//! passed in as a [`Session`] or as plain values instead.
 
 use super::*;
 use std::fs;
-use std::sync::Mutex;
 
 // -- helpers ------------------------------------------------------------------
 
-/// Global mutex that every test touching environment variables must hold for
-/// its entire duration.  Because std::env is process-global state, tests
-/// that mutate it must not run concurrently.
-static ENV_LOCK: Mutex<()> = Mutex::new(());
+/// A session on `desktop`, in American English.
+fn on(desktop: &str) -> Session {
+    Session::new(Some("en_US.UTF-8"), Some(desktop))
+}
 
 fn write_desktop(dir: &Path, filename: &str, content: &str) -> PathBuf {
     let path = dir.join(filename);
@@ -192,8 +191,6 @@ Hidden=true
 
 #[test]
 fn cache_roundtrip_preserves_all_fields() {
-    // The cache header depends on LANG and XDG_CURRENT_DESKTOP.
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().expect("tempdir");
     let cache = dir.path().join("tofi-drun");
     let entries = vec![DesktopEntry {
@@ -212,8 +209,6 @@ fn cache_roundtrip_preserves_all_fields() {
 
 #[test]
 fn cache_roundtrip_terminal_true() {
-    // The cache header depends on LANG and XDG_CURRENT_DESKTOP.
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().expect("tempdir");
     let cache = dir.path().join("tofi-drun");
     let entries = vec![DesktopEntry {
@@ -344,89 +339,54 @@ fn best_locale_empty_map_returns_none() {
     assert!(best_locale(&map, "en", "US").is_none());
 }
 
-// -- current_locale -----------------------------------------------------------
+// -- Session ----------------------------------------------------------------
 
 #[test]
-fn current_locale_lang_with_territory() {
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    unsafe {
-        std::env::remove_var("LANGUAGE");
-        std::env::set_var("LANG", "en_US.UTF-8");
-    }
-    let (lang, territory) = current_locale();
-    unsafe { std::env::remove_var("LANG") };
-    assert_eq!(lang, "en");
-    assert_eq!(territory, "US");
+fn a_locale_with_a_territory_splits_into_both() {
+    let session = Session::new(Some("en_US.UTF-8"), None);
+    assert_eq!(session.lang, "en");
+    assert_eq!(session.territory, "US");
 }
 
 #[test]
-fn current_locale_lang_without_territory() {
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    unsafe {
-        std::env::remove_var("LANGUAGE");
-        std::env::set_var("LANG", "fr.UTF-8");
-    }
-    let (lang, territory) = current_locale();
-    unsafe { std::env::remove_var("LANG") };
-    assert_eq!(lang, "fr");
-    assert_eq!(territory, "");
+fn a_locale_without_a_territory_has_an_empty_one() {
+    let session = Session::new(Some("fr.UTF-8"), None);
+    assert_eq!(session.lang, "fr");
+    assert_eq!(session.territory, "");
 }
 
 #[test]
-fn current_locale_both_unset_returns_empty() {
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    unsafe {
-        std::env::remove_var("LANG");
-        std::env::remove_var("LANGUAGE");
-    }
-    let (lang, territory) = current_locale();
-    assert_eq!(lang, "");
-    assert_eq!(territory, "");
-}
-
-// -- matches_current_desktop --------------------------------------------------
-
-#[test]
-fn matches_desktop_unset_returns_false() {
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    unsafe { std::env::remove_var("XDG_CURRENT_DESKTOP") };
-    assert!(!matches_current_desktop(&["GNOME".to_owned()]));
+fn no_locale_is_empty() {
+    let session = Session::new(None, None);
+    assert_eq!(session.lang, "");
+    assert_eq!(session.territory, "");
 }
 
 #[test]
-fn matches_desktop_exact_match() {
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    unsafe { std::env::set_var("XDG_CURRENT_DESKTOP", "GNOME") };
-    let result = matches_current_desktop(&["GNOME".to_owned()]);
-    unsafe { std::env::remove_var("XDG_CURRENT_DESKTOP") };
-    assert!(result);
+fn no_current_desktop_matches_nothing() {
+    assert!(!Session::new(None, None).on_desktop(&["GNOME".to_owned()]));
 }
 
 #[test]
-fn matches_desktop_colon_separated_multi_value() {
+fn the_current_desktop_matches_itself() {
+    assert!(on("GNOME").on_desktop(&["GNOME".to_owned()]));
+}
+
+#[test]
+fn any_of_colon_separated_desktops_matches() {
     // "GNOME:KDE" -- searching for "KDE" must succeed.
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    unsafe { std::env::set_var("XDG_CURRENT_DESKTOP", "GNOME:KDE") };
-    let result = matches_current_desktop(&["KDE".to_owned()]);
-    unsafe { std::env::remove_var("XDG_CURRENT_DESKTOP") };
-    assert!(result);
+    assert!(on("GNOME:KDE").on_desktop(&["KDE".to_owned()]));
 }
 
 #[test]
-fn matches_desktop_no_overlap_returns_false() {
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    unsafe { std::env::set_var("XDG_CURRENT_DESKTOP", "GNOME") };
-    let result = matches_current_desktop(&["KDE".to_owned()]);
-    unsafe { std::env::remove_var("XDG_CURRENT_DESKTOP") };
-    assert!(!result);
+fn another_desktop_does_not_match() {
+    assert!(!on("GNOME").on_desktop(&["KDE".to_owned()]));
 }
 
 // -- parse_entry: OnlyShowIn / NotShowIn --------------------------------------
 
 #[test]
 fn parse_only_show_in_matching_desktop_returns_some() {
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    unsafe { std::env::set_var("XDG_CURRENT_DESKTOP", "GNOME") };
     let dir = tempfile::tempdir().expect("tempdir");
     let path = write_desktop(
         dir.path(),
@@ -437,15 +397,12 @@ Exec=x
 OnlyShowIn=GNOME;
 ",
     );
-    let result = parse_entry("only_gnome.desktop", &path);
-    unsafe { std::env::remove_var("XDG_CURRENT_DESKTOP") };
+    let result = parse_entry_for("only_gnome.desktop", &path, &on("GNOME"));
     assert!(result.is_some());
 }
 
 #[test]
 fn parse_only_show_in_non_matching_returns_none() {
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    unsafe { std::env::set_var("XDG_CURRENT_DESKTOP", "GNOME") };
     let dir = tempfile::tempdir().expect("tempdir");
     let path = write_desktop(
         dir.path(),
@@ -456,15 +413,12 @@ Exec=x
 OnlyShowIn=KDE;
 ",
     );
-    let result = parse_entry("only_kde.desktop", &path);
-    unsafe { std::env::remove_var("XDG_CURRENT_DESKTOP") };
+    let result = parse_entry_for("only_kde.desktop", &path, &on("GNOME"));
     assert!(result.is_none());
 }
 
 #[test]
 fn parse_not_show_in_matching_desktop_returns_none() {
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    unsafe { std::env::set_var("XDG_CURRENT_DESKTOP", "GNOME") };
     let dir = tempfile::tempdir().expect("tempdir");
     let path = write_desktop(
         dir.path(),
@@ -475,15 +429,12 @@ Exec=x
 NotShowIn=GNOME;
 ",
     );
-    let result = parse_entry("not_gnome.desktop", &path);
-    unsafe { std::env::remove_var("XDG_CURRENT_DESKTOP") };
+    let result = parse_entry_for("not_gnome.desktop", &path, &on("GNOME"));
     assert!(result.is_none());
 }
 
 #[test]
 fn parse_not_show_in_non_matching_returns_some() {
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    unsafe { std::env::set_var("XDG_CURRENT_DESKTOP", "GNOME") };
     let dir = tempfile::tempdir().expect("tempdir");
     let path = write_desktop(
         dir.path(),
@@ -494,8 +445,7 @@ Exec=x
 NotShowIn=KDE;
 ",
     );
-    let result = parse_entry("not_kde.desktop", &path);
-    unsafe { std::env::remove_var("XDG_CURRENT_DESKTOP") };
+    let result = parse_entry_for("not_kde.desktop", &path, &on("GNOME"));
     assert!(result.is_some());
 }
 
@@ -728,16 +678,7 @@ Exec=chromium "--profile-directory=Profile 1" --app-id=abc %U
 
 #[test]
 fn application_dirs_includes_xdg_data_home() {
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let saved = std::env::var_os("XDG_DATA_HOME");
-    unsafe { std::env::set_var("XDG_DATA_HOME", "/tmp/datahome") };
-    let dirs = application_dirs();
-    unsafe {
-        match saved {
-            Some(v) => std::env::set_var("XDG_DATA_HOME", v),
-            None => std::env::remove_var("XDG_DATA_HOME"),
-        }
-    }
+    let dirs = application_dirs_from(Some("/tmp/datahome".into()), Some("/home/u".into()), None);
     assert!(
         dirs.contains(&PathBuf::from("/tmp/datahome/applications")),
         "expected /tmp/datahome/applications in {dirs:?}"
@@ -745,24 +686,14 @@ fn application_dirs_includes_xdg_data_home() {
 }
 
 #[test]
+fn application_dirs_falls_back_to_home() {
+    let dirs = application_dirs_from(None, Some("/home/u".into()), Some("/a".into()));
+    assert_eq!(dirs[0], PathBuf::from("/home/u/.local/share/applications"));
+}
+
+#[test]
 fn application_dirs_includes_xdg_data_dirs_entries() {
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let saved_data_home = std::env::var_os("XDG_DATA_HOME");
-    let saved_data_dirs = std::env::var_os("XDG_DATA_DIRS");
-    unsafe {
-        std::env::remove_var("XDG_DATA_HOME");
-        std::env::set_var("XDG_DATA_DIRS", "/a:/b");
-    }
-    let dirs = application_dirs();
-    unsafe {
-        if let Some(v) = saved_data_home {
-            std::env::set_var("XDG_DATA_HOME", v)
-        }
-        match saved_data_dirs {
-            Some(v) => std::env::set_var("XDG_DATA_DIRS", v),
-            None => std::env::remove_var("XDG_DATA_DIRS"),
-        }
-    }
+    let dirs = application_dirs_from(None, None, Some("/a:/b".into()));
     assert!(
         dirs.contains(&PathBuf::from("/a/applications")),
         "expected /a/applications in {dirs:?}"
@@ -781,8 +712,6 @@ fn application_dirs_includes_xdg_data_dirs_entries() {
 /// directories, and rewrite the cache file with the correct header.
 #[test]
 fn entries_cached_wrong_header_rescans_and_rewrites_cache() {
-    // The cache header depends on LANG and XDG_CURRENT_DESKTOP.
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let tmp = tempfile::tempdir().expect("tempdir");
 
     // Create an applications sub-directory containing one .desktop file.
@@ -804,7 +733,8 @@ some-app\0Some App\0/path\0\0app\0\x001
     )
     .expect("write bad cache");
 
-    let entries = entries_cached(&[appdir], &cache_path).expect("entries_cached");
+    let session = on("sway");
+    let entries = entries_cached_for(&[appdir], &cache_path, &session).expect("entries_cached");
 
     assert_eq!(
         entries.len(),
@@ -822,33 +752,29 @@ some-app\0Some App\0/path\0\0app\0\x001
         .to_owned();
     assert_eq!(
         first_line,
-        cache_header(),
+        session.cache_header(),
         "cache header wrong after rewrite: {first_line:?}"
     );
 }
 
 #[test]
 fn cache_header_names_the_language_and_desktop() {
-    let header = header_for(&("de".to_owned(), "AT".to_owned()), "sway");
+    let header = Session::new(Some("de_AT.UTF-8"), Some("sway")).cache_header();
     assert_eq!(header, "#tofi-rs-drun-v1 lang=de_AT desktop=sway");
 }
 
 #[test]
 fn a_cache_for_another_language_or_desktop_is_rejected() {
-    // The cache header depends on LANG and XDG_CURRENT_DESKTOP.
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("cache");
-    let other = header_for(&("xx".to_owned(), "YY".to_owned()), "NoSuchDesktop");
+    let other = Session::new(Some("xx_YY"), Some("NoSuchDesktop")).cache_header();
     fs::write(&path, format!("{other}\nid\0Name\0/p\0\0exec\0\00\n")).unwrap();
-    let err = load_cache(&path).unwrap_err();
+    let err = load_cache_for(&path, &on("sway")).unwrap_err();
     assert_eq!(err.kind(), io::ErrorKind::InvalidData);
 }
 
 #[test]
 fn a_cache_saved_now_loads_back() {
-    // The cache header depends on LANG and XDG_CURRENT_DESKTOP.
-    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("cache");
     let entry = DesktopEntry {
