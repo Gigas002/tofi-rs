@@ -349,3 +349,26 @@ versions; the manifests change for a new major. **Alternatives**: full `x.y.z`
 requirements (every update edits the manifests). **Cost**: the manifests no longer state
 the lowest version the code works with; a minimal-versions resolution could pick a release
 without an API the code uses.
+
+## 2026-12-22 No `unsafe` for the keymap or the drun tests
+
+**Decision** (the user asked for every `unsafe` block that has a safe form without losing
+speed to go): the keymap the compositor sends is read with one positional read (`pread`,
+`FileExt::read_exact_at` at offset 0) and compiled with `xkb::Keymap::new_from_string`,
+instead of `unsafe` `Keymap::new_from_fd`, which maps it. drun reads its environment
+(`LANG`/`LANGUAGE`, `XDG_CURRENT_DESKTOP`) into a private `Session` once per scan or cache
+access, and `XDG_DATA_HOME`/`HOME`/`XDG_DATA_DIRS` into `application_dirs_from`; the
+public functions read the process environment and hand it on, and the tests pass the
+values in instead of calling `std::env::set_var`. **Why**: no `unsafe`. A positional read
+neither uses nor moves a file offset the compositor may share between clients (the 0-byte
+read the mapping was brought in for), and a file shorter than it announced is an error
+instead of a `SIGBUS`. `set_var` while another test thread reads the environment is
+undefined behaviour, which the tests' lock covered only among themselves. **Alternatives**:
+keeping both. **Cost**: one copy of the keymap (a few dozen kilobytes) per
+`wl_keyboard.keymap`, which comes at start and on a layout change; drun reads the
+environment once per scan instead of once per desktop file.
+Kept `unsafe`: Cairo and vello drawing into the shared-memory pool through a raw pointer
+(`Canvas::new`, `Launcher::new`, `ActivePainter::new`). cairo-rs only takes borrowed pixels
+through `ImageSurface::create_for_data_unsafe`, and drawing into memory the surface owns
+would add a copy of the frame on every paint. vello's canvas shares the painter's
+constructor, so making it alone safe would leave that `unsafe` in place.
