@@ -3,7 +3,7 @@ members = ["crates/tofi-rs-core", "crates/tofi-rs-gui-ui", "crates/tofi-rs-gui-c
 resolver = "3"
 
 [workspace.package]
-version = "1.2.1"
+version = "1.3.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/Gigas002/tofi-rs"
